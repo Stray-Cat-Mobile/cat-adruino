@@ -1,0 +1,6 @@
+{
+  "name": "ESP32 Lab — Cùng Mèo Kỹ Sư",
+  "description": "Ứng dụng học lập trình và thực hành phần cứng ESP32 tương tác cùng Mèo Kỹ Sư.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

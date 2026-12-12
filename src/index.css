@@ -1,0 +1,189 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #78350F;
+
+  --color-light-primary: #004B71;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #006494;
+  --color-light-on-primary-container: #E6F2FF;
+  --color-light-secondary: #006398;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #DCEEFF;
+  --color-light-on-secondary-container: #003351;
+  --color-light-tertiary: #005049;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #D2F4EF;
+  --color-light-on-tertiary-container: #003732;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-background: #F4F9FC;
+  --color-light-on-background: #151D24;
+  --color-light-surface: #F4F9FC;
+  --color-light-surface-dim: #D8E2EA;
+  --color-light-surface-bright: #FFFFFF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #EBF3F9;
+  --color-light-surface-container: #E1ECF4;
+  --color-light-surface-container-high: #D6E4EE;
+  --color-light-surface-container-highest: #CBDCE8;
+  --color-light-on-surface: #151D24;
+  --color-light-surface-variant: #DCE6EF;
+  --color-light-on-surface-variant: #404B56;
+  --color-light-outline: #6E7B87;
+  --color-light-outline-variant: #C0CDD8;
+  --color-light-inverse-surface: #1D2A35;
+  --color-light-inverse-on-surface: #F4F9FC;
+  --color-light-inverse-primary: #8ECDFF;
+
+  --color-dark-primary: #8ECDFF;
+  --color-dark-on-primary: #00344F;
+  --color-dark-primary-container: #006494;
+  --color-dark-on-primary-container: #E6F2FF;
+  --color-dark-secondary: #93CCFF;
+  --color-dark-on-secondary: #003351;
+  --color-dark-secondary-container: #004B73;
+  --color-dark-on-secondary-container: #DCEEFF;
+  --color-dark-tertiary: #6BD8CB;
+  --color-dark-on-tertiary: #003732;
+  --color-dark-tertiary-container: #005049;
+  --color-dark-on-tertiary-container: #D2F4EF;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-background: #101417;
+  --color-dark-on-background: #E0E2E7;
+  --color-dark-surface: #101417;
+  --color-dark-surface-dim: #101417;
+  --color-dark-surface-bright: #36393D;
+  --color-dark-surface-container-lowest: #0B0F12;
+  --color-dark-surface-container-low: #191C1F;
+  --color-dark-surface-container: #1D2023;
+  --color-dark-surface-container-high: #272A2E;
+  --color-dark-surface-container-highest: #323539;
+  --color-dark-on-surface: #E0E2E7;
+  --color-dark-surface-variant: #40484F;
+  --color-dark-on-surface-variant: #C0C7D0;
+  --color-dark-outline: #8A919A;
+  --color-dark-outline-variant: #40484F;
+  --color-dark-inverse-surface: #E0E2E7;
+  --color-dark-inverse-on-surface: #2D3134;
+  --color-dark-inverse-primary: #006494;
+
+  --font-display: "Outfit", sans-serif;
+  --font-headline: "Outfit", sans-serif;
+  --font-title: "Be Vietnam Pro", sans-serif;
+  --font-body: "Be Vietnam Pro", sans-serif;
+  --font-label: "Be Vietnam Pro", sans-serif;
+  --font-code: "Fira Code", monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+@layer utilities {
+  .text-display-lg {
+    font-size: 36px;
+    line-height: 42px;
+    letter-spacing: -0.5px;
+    font-weight: 700;
+  }
+  .text-display-lg-mobile {
+    font-size: 28px;
+    line-height: 34px;
+    letter-spacing: -0.25px;
+    font-weight: 700;
+  }
+  .text-headline-lg {
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.25px;
+    font-weight: 700;
+  }
+  .text-headline-md {
+    font-size: 20px;
+    line-height: 26px;
+    letter-spacing: 0px;
+    font-weight: 600;
+  }
+  .text-title-md {
+    font-size: 16px;
+    line-height: 22px;
+    letter-spacing: 0px;
+    font-weight: 600;
+  }
+  .text-title-sm {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0px;
+    font-weight: 600;
+  }
+  .text-body-md {
+    font-size: 14px;
+    line-height: 22px;
+    letter-spacing: 0px;
+    font-weight: 400;
+  }
+  .text-body-sm {
+    font-size: 12px;
+    line-height: 18px;
+    letter-spacing: 0px;
+    font-weight: 400;
+  }
+  .text-label-lg {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0.1px;
+    font-weight: 600;
+  }
+  .text-label-sm {
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0.3px;
+    font-weight: 600;
+  }
+  .text-code-md {
+    font-size: 13px;
+    line-height: 20px;
+    letter-spacing: 0px;
+    font-weight: 500;
+  }
+  .text-code-sm {
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0px;
+    font-weight: 500;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

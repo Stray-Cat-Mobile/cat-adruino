@@ -1,0 +1,529 @@
+<!DOCTYPE html><html lang="vi"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Lab — Sơ đồ chân ESP32 tương tác</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="1842498c83a755d5===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#004B71',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006494',
+        'light-on-primary-container': '#E6F2FF',
+        'light-secondary': '#006398',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DCEEFF',
+        'light-on-secondary-container': '#003351',
+        'light-tertiary': '#005049',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#D2F4EF',
+        'light-on-tertiary-container': '#003732',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F4F9FC',
+        'light-on-background': '#151D24',
+        'light-surface': '#F4F9FC',
+        'light-surface-dim': '#D8E2EA',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EBF3F9',
+        'light-surface-container': '#E1ECF4',
+        'light-surface-container-high': '#D6E4EE',
+        'light-surface-container-highest': '#CBDCE8',
+        'light-on-surface': '#151D24',
+        'light-surface-variant': '#DCE6EF',
+        'light-on-surface-variant': '#404B56',
+        'light-outline': '#6E7B87',
+        'light-outline-variant': '#C0CDD8',
+        'light-inverse-surface': '#1D2A35',
+        'light-inverse-on-surface': '#F4F9FC',
+        'light-inverse-primary': '#8ECDFF',
+        'dark-primary': '#8ECDFF',
+        'dark-on-primary': '#00344F',
+        'dark-primary-container': '#006494',
+        'dark-on-primary-container': '#E6F2FF',
+        'dark-secondary': '#93CCFF',
+        'dark-on-secondary': '#003351',
+        'dark-secondary-container': '#004B73',
+        'dark-on-secondary-container': '#DCEEFF',
+        'dark-tertiary': '#6BD8CB',
+        'dark-on-tertiary': '#003732',
+        'dark-tertiary-container': '#005049',
+        'dark-on-tertiary-container': '#D2F4EF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101417',
+        'dark-on-background': '#E0E2E7',
+        'dark-surface': '#101417',
+        'dark-surface-dim': '#101417',
+        'dark-surface-bright': '#36393D',
+        'dark-surface-container-lowest': '#0B0F12',
+        'dark-surface-container-low': '#191C1F',
+        'dark-surface-container': '#1D2023',
+        'dark-surface-container-high': '#272A2E',
+        'dark-surface-container-highest': '#323539',
+        'dark-on-surface': '#E0E2E7',
+        'dark-surface-variant': '#40484F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8A919A',
+        'dark-outline-variant': '#40484F',
+        'dark-inverse-surface': '#E0E2E7',
+        'dark-inverse-on-surface': '#2D3134',
+        'dark-inverse-primary': '#006494',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Be Vietnam Pro"', 'sans-serif'],
+        'body': ['"Be Vietnam Pro"', 'sans-serif'],
+        'label': ['"Be Vietnam Pro"', 'sans-serif'],
+        'code': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'code-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=Fira+Code:wght@400;500;600&amp;family=Outfit:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-md flex items-center justify-between gap-md">
+      <div class="flex items-center gap-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBNp2Z3SCTmz3Re5D58MaxVw_eW4gMSk6sP6se1Yz0brooJgDrGdiYsrdEuXZjHQRkE6TCOM6ezAz_6o-Hi9mo6kHp3nIJhZwnNY4z2rfKDT7c13Mc3DGGCC7Yp0F636CZBA-4F0HQkdwxNBzXGfYz2tjy39CRZ8uCvWH0uvehhy23ayqYdRWVGUp0kmC1SIal7tPXsBj56N7LlLhK-v45q4btRiLjnb6e7yCMhr_-ttrOJK5CGB-o2WZLIx58" alt="Mèo Kỹ Sư ESP32" class="w-9 h-9 rounded-full object-cover border border-light-primary dark:border-dark-primary shrink-0" data-stitch-original-src="0381bd1c1f4dd39a===../../images/engineer_cat_mascot.jpg">
+        <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Sơ đồ chân ESP32</h1>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <span class="font-code text-code-sm px-sm py-xs rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container tabular-nums" data-design-text-token="code-sm">3.3V</span>
+        <button type="button" id="theme-toggle-btn" aria-label="Chuyển chế độ sáng / tối" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin pt-lg pb-24 flex flex-col gap-lg">
+
+      <!-- Pin Search Bar -->
+      <section aria-label="Tìm kiếm chân ESP32">
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+          <input id="pin-search" type="search" placeholder="Tìm chân (vd: 21, ADC, PWM, 34)..." class="w-full pl-9 pr-md py-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+        </div>
+      </section>
+
+      <!-- Protocol Filter Chips -->
+      <section aria-label="Lọc chức năng chân" class="flex flex-wrap items-center gap-sm" id="pin-filters">
+        <button type="button" data-filter="all" data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" class="filter-chip inline-flex items-center px-md py-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border border-light-primary dark:border-dark-primary transition-colors duration-state-change">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Tất cả</span>
+        </button>
+        <button type="button" data-filter="adc" data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" class="filter-chip inline-flex items-center px-md py-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span class="font-code text-code-sm" data-design-text-token="code-sm">ADC</span>
+        </button>
+        <button type="button" data-filter="pwm" data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" class="filter-chip inline-flex items-center px-md py-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span class="font-code text-code-sm" data-design-text-token="code-sm">PWM</span>
+        </button>
+        <button type="button" data-filter="bus" data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" class="filter-chip inline-flex items-center px-md py-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span class="font-code text-code-sm" data-design-text-token="code-sm">I2C / SPI</span>
+        </button>
+        <button type="button" data-filter="strapping" data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" class="filter-chip inline-flex items-center px-md py-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Lưu ý Boot</span>
+        </button>
+      </section>
+
+      <!-- Interactive ESP32 DevKit Board Diagram -->
+      <section aria-label="Bo mạch ESP32-WROOM-32" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-md flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">ESP32-DevKitC V1</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Chạm chân để xem chi tiết</span>
+        </div>
+
+        <div class="grid grid-cols-[1fr_92px_1fr] gap-sm items-center">
+          <!-- Left Pins Column -->
+          <div class="flex flex-col gap-xs" id="left-pins">
+            <button type="button" data-pin="3V3" data-tags="power" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">3V3</span>
+              <span class="w-2 h-2 rounded-full bg-success shrink-0"></span>
+            </button>
+            <button type="button" data-pin="EN" data-tags="power" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">EN</span>
+              <span class="w-2 h-2 rounded-full bg-light-outline dark:bg-dark-outline shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO36" data-tags="adc" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO36</span>
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO34" data-tags="adc" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO34</span>
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO32" data-tags="adc,pwm" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO32</span>
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO33" data-tags="adc,pwm" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO33</span>
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO25" data-tags="adc,pwm" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO25</span>
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+            </button>
+            <button type="button" data-pin="GPIO12" data-tags="adc,pwm,strapping" class="pin-btn flex items-center justify-end gap-xs px-sm py-xs rounded-sm border border-warning bg-warning-container text-on-warning-container">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO12</span>
+              <span class="w-2 h-2 rounded-full bg-warning shrink-0"></span>
+            </button>
+          </div>
+
+          <!-- Center ESP32 Module Graphic -->
+          <div class="h-full min-h-[240px] rounded bg-light-inverse-surface dark:bg-dark-surface-container-highest text-light-inverse-on-surface dark:text-dark-on-surface border border-light-outline dark:border-dark-outline flex flex-col items-center justify-between py-md px-xs">
+            <div class="w-14 h-10 rounded-sm bg-light-surface-container-highest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline dark:border-dark-outline flex items-center justify-center">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">WiFi</span>
+            </div>
+            <div class="flex flex-col items-center text-center gap-xs">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">ESP32</span>
+              <span class="font-label text-label-sm opacity-80" data-design-text-token="label-sm">WROOM</span>
+            </div>
+            <div class="w-10 h-5 rounded-sm bg-light-outline-variant dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface flex items-center justify-center">
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">USB</span>
+            </div>
+          </div>
+
+          <!-- Right Pins Column -->
+          <div class="flex flex-col gap-xs" id="right-pins">
+            <button type="button" data-pin="GND" data-tags="power" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-on-surface dark:bg-dark-on-surface shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GND</span>
+            </button>
+            <button type="button" data-pin="GPIO23" data-tags="pwm,bus" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO23</span>
+            </button>
+            <button type="button" data-pin="GPIO22" data-tags="pwm,bus" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO22</span>
+            </button>
+            <button type="button" data-pin="GPIO21" data-tags="pwm,bus" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO21</span>
+            </button>
+            <button type="button" data-pin="GPIO19" data-tags="pwm,bus" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO19</span>
+            </button>
+            <button type="button" data-pin="GPIO18" data-tags="pwm,bus" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO18</span>
+            </button>
+            <button type="button" data-pin="GPIO4" data-tags="adc,pwm" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+              <span class="w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO4</span>
+            </button>
+            <button type="button" data-pin="GPIO2" data-tags="adc,pwm,strapping" class="pin-btn flex items-center justify-start gap-xs px-sm py-xs rounded-sm border border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+              <span class="w-2 h-2 rounded-full bg-light-on-primary dark:bg-dark-on-primary shrink-0"></span>
+              <span class="font-code text-code-sm" data-design-text-token="code-sm">GPIO2</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pin Inspector Card -->
+      <section aria-label="Thông số chân đang chọn">
+        <article id="pin-inspector" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-lg flex flex-col gap-md">
+          <header class="flex items-center justify-between gap-sm">
+            <div class="flex items-center gap-sm">
+              <h2 id="insp-name" class="font-code text-headline-md text-light-primary dark:text-dark-primary" data-design-text-token="headline-md">GPIO2</h2>
+              <span id="insp-role" class="font-label text-label-sm px-sm py-xs rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container" data-design-text-token="label-sm">LED Onboard</span>
+            </div>
+            <span id="insp-volt" class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="code-sm">3.3V · 40mA</span>
+          </header>
+
+          <p id="insp-desc" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-md">
+            Hỗ trợ xuất PWM (LEDC), đọc ADC2_CH2 và kết nối sẵn đèn LED xanh trên bo mạch DevKit.
+          </p>
+
+          <div id="insp-warning" class="flex items-start gap-sm px-md py-sm rounded-sm bg-warning-container text-on-warning-container border border-warning">
+            <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">warning</span>
+            <p id="insp-warning-text" class="font-body text-body-sm text-pretty" data-design-text-token="body-sm">
+              Strapping Pin: Không kéo lên mức cao khi nạp firmware qua UART.
+            </p>
+          </div>
+
+          <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-md flex items-center justify-between gap-sm">
+            <code id="insp-code" class="font-code text-code-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="code-md">pinMode(2, OUTPUT);</code>
+            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Arduino</span>
+          </div>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Floating AI Chat Bubble & Popover -->
+    <div class="fixed bottom-20 left-0 right-0 z-40 max-w-[390px] mx-auto px-page-margin pointer-events-none flex flex-col items-end gap-sm">
+      <section id="ai-chat-panel" hidden aria-label="Trợ lý Mèo Kỹ Sư AI" class="pointer-events-auto w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-primary dark:border-dark-primary rounded p-md flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDA44HT8cctSvXmTnwJn4dRXJg64UgWlNwkECLvm2gxpXPrnLpg9KM12n6jAelYBO4t7fRayiqVvcJwvP2b3gM3D4tXxrGTyCAYnYVaA2XvAyIcDUiMo9dZxLznLQo-Yoc0hYra8_lPRB-XfkxNn4gWig6H43nkDmM3QFM4GdsQk6nc4qwdKJgX7JhodcMET9OSRKttpXcfpo6LZMVYjlED_QA3WUJLkTzHlz5rit2xNgfMfNkutpPTAnw" alt="Mèo Kỹ Sư AI" class="w-8 h-8 rounded-full object-cover border border-light-primary dark:border-dark-primary shrink-0" data-stitch-original-src="064c04d161f3108f===../../images/engineer_cat_3d.jpg">
+            <div class="flex flex-col">
+              <span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Mèo Kỹ Sư AI</span>
+              <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Hỏi đáp ESP32 &amp; mạch nhúng</span>
+            </div>
+          </div>
+          <button type="button" id="ai-close-btn" aria-label="Đóng chat AI" class="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <div id="ai-messages" class="flex flex-col gap-sm max-h-48 overflow-y-auto">
+          <div class="bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container rounded p-sm max-w-[85%] self-start">
+            <p class="font-body text-body-sm text-pretty" data-design-text-token="body-sm">
+              Meow! Đang xem sơ đồ chân à? Hỏi mình nếu bạn phân vân chọn chân I2C hay ADC nhé!
+            </p>
+          </div>
+        </div>
+
+        <form id="ai-chat-form" class="flex items-center gap-xs">
+          <input id="ai-chat-input" type="text" placeholder="Hỏi về chân GPIO..." class="flex-1 px-md py-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <button type="submit" aria-label="Gửi câu hỏi" class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 hover:bg-light-primary-container">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          </button>
+        </form>
+      </section>
+
+      <button type="button" id="ai-bubble-btn" aria-label="Hỏi Mèo Kỹ Sư AI" aria-expanded="false" aria-controls="ai-chat-panel" class="pointer-events-auto w-14 h-14 rounded-full overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-2 border-light-primary dark:border-dark-primary hover:scale-105 transition-transform duration-state-change">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDA44HT8cctSvXmTnwJn4dRXJg64UgWlNwkECLvm2gxpXPrnLpg9KM12n6jAelYBO4t7fRayiqVvcJwvP2b3gM3D4tXxrGTyCAYnYVaA2XvAyIcDUiMo9dZxLznLQo-Yoc0hYra8_lPRB-XfkxNn4gWig6H43nkDmM3QFM4GdsQk6nc4qwdKJgX7JhodcMET9OSRKttpXcfpo6LZMVYjlED_QA3WUJLkTzHlz5rit2xNgfMfNkutpPTAnw" alt="Mèo Kỹ Sư AI 3D" class="w-full h-full object-cover" data-stitch-original-src="064c04d161f3108f===../../images/engineer_cat_3d.jpg">
+      </button>
+    </div>
+
+    <!-- Bottom Tab Bar Navigation (iOS 4-tab shell) -->
+    <nav aria-label="Điều hướng chính" class="fixed bottom-0 left-0 right-0 z-30 max-w-[390px] mx-auto bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="grid grid-cols-4 py-sm px-xs">
+        <a href="../learning-roadmap/TrangChuLoTrinh.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">route</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Lộ trình</span>
+        </a>
+        <a href="SoDoChanESP32.html" aria-current="page" class="flex flex-col items-center justify-center py-xs gap-xs text-light-primary dark:text-dark-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">memory</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Chân ESP32</span>
+        </a>
+        <a href="../practice-lab/ThucHanhMach.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">code</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Thực hành</span>
+        </a>
+        <a href="../daily-quiz/TracNghiemHangNgay.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">quiz</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Trắc nghiệm</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle-btn');
+      var themeIcon = document.getElementById('theme-icon');
+      function applyTheme(isDark) {
+        html.classList.toggle('dark', isDark);
+        if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      }
+      try { if (localStorage.getItem('esp32lab-theme') === 'dark') applyTheme(true); } catch (e) {}
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var next = !html.classList.contains('dark');
+          applyTheme(next);
+          try { localStorage.setItem('esp32lab-theme', next ? 'dark' : 'light'); } catch (e) {}
+        });
+      }
+
+      var pinData = {
+        'GPIO2': { role: 'LED Onboard · PWM', volt: '3.3V · 40mA', desc: 'Hỗ trợ xuất PWM (LEDC), đọc ADC2_CH2 và kết nối sẵn đèn LED xanh trên bo mạch DevKit.', warn: 'Strapping Pin: Không kéo lên mức cao khi nạp firmware qua UART.', code: 'pinMode(2, OUTPUT);' },
+        'GPIO4': { role: 'ADC2 · Touch · PWM', volt: '3.3V · 40mA', desc: 'Chân đa năng dùng tốt cho PWM, cảm biến chạm điện dung (Touch0) hoặc đọc nút bấm.', warn: '', code: 'int val = touchRead(4);' },
+        'GPIO18': { role: 'VSPI_SCK · PWM', volt: '3.3V · 40mA', desc: 'Chân xung nhịp mặc định cho giao tiếp SPI tốc độ cao (màn hình TFT, thẻ nhớ SD).', warn: '', code: 'SPI.begin(18, 19, 23, 5);' },
+        'GPIO19': { role: 'VSPI_MISO · PWM', volt: '3.3V · 40mA', desc: 'Chân nhận dữ liệu từ thiết bị ngoại vi về ESP32 trong chuẩn giao tiếp VSPI.', warn: '', code: 'SPI.begin(18, 19, 23, 5);' },
+        'GPIO21': { role: 'I2C_SDA · PWM', volt: '3.3V · 40mA', desc: 'Chân dữ liệu I2C mặc định trên ESP32, thường nối với màn hình OLED SSD1306 hoặc cảm biến BME280.', warn: '', code: 'Wire.begin(21, 22);' },
+        'GPIO22': { role: 'I2C_SCL · PWM', volt: '3.3V · 40mA', desc: 'Chân xung nhịp I2C mặc định trên ESP32. Nên có trở kéo lên 4.7kΩ trên bus.', warn: '', code: 'Wire.begin(21, 22);' },
+        'GPIO23': { role: 'VSPI_MOSI · PWM', volt: '3.3V · 40mA', desc: 'Chân truyền dữ liệu từ ESP32 ra thiết bị ngoại vi trong chuẩn VSPI.', warn: '', code: 'SPI.begin(18, 19, 23, 5);' },
+        'GPIO12': { role: 'ADC2 · Strapping', volt: '3.3V · 40mA', desc: 'Hỗ trợ ADC2_CH5 và HSPI_MISO, nhưng ảnh hưởng trực tiếp tới điện áp Flash khi khởi động.', warn: 'Cảnh báo Boot: Nếu chân này ở mức HIGH khi cấp nguồn, ESP32 có thể lỗi boot Flash.', code: '// Tránh kéo HIGH lúc khởi động' },
+        'GPIO25': { role: 'DAC1 · ADC2 · PWM', volt: '3.3V · 40mA', desc: 'Tích hợp bộ chuyển đổi số sang tương tự DAC 8-bit thực thụ (xuất sóng sin hoặc âm thanh).', warn: '', code: 'dacWrite(25, 128);' },
+        'GPIO32': { role: 'ADC1_CH4 · PWM', volt: '3.3V · 40mA', desc: 'Thuộc bộ ADC1, hoạt động ổn định ngay cả khi đang bật Wi-Fi.', warn: '', code: 'int raw = analogRead(32);' },
+        'GPIO33': { role: 'ADC1_CH5 · PWM', volt: '3.3V · 40mA', desc: 'Thuộc bộ ADC1, thích hợp đọc biến trở hoặc cảm biến ánh sáng khi dùng Wi-Fi.', warn: '', code: 'int raw = analogRead(33);' },
+        'GPIO34': { role: 'ADC1_CH6 · Input Only', volt: '3.3V · Chỉ đọc', desc: 'Chỉ hỗ trợ ngõ vào (Input-only), không xuất tín hiệu Output và không có trở kéo nội.', warn: 'Không dùng làm chân OUTPUT hoặc gọi INPUT_PULLUP.', code: 'int adc = analogRead(34);' },
+        'GPIO36': { role: 'ADC1_CH0 · VP', volt: '3.3V · Chỉ đọc', desc: 'Kênh ADC1 đầu tiên (VP), chỉ đọc tín hiệu vào, độ nhiễu thấp cho cảm biến analog.', warn: 'Không dùng làm chân OUTPUT hoặc gọi INPUT_PULLUP.', code: 'int adc = analogRead(36);' },
+        '3V3': { role: 'Nguồn ra 3.3V', volt: '3.3V · Max 500mA', desc: 'Cấp nguồn 3.3V ổn áp cho cảm biến và module ngoại vi công suất nhỏ.', warn: 'Không cấp nguồn 5V vào chân này.', code: '// Nguồn 3.3V ổn định' },
+        'GND': { role: 'Mass (0V)', volt: '0V', desc: 'Chân nối đất chung cho toàn bộ mạch và các module giao tiếp với ESP32.', warn: '', code: '// Nối chung GND với ngoại vi' },
+        'EN': { role: 'Chip Enable / Reset', volt: '3.3V', desc: 'Kéo xuống GND để khởi động lại (Reset) vi điều khiển ESP32.', warn: '', code: '// Kéo LOW để Reset' }
+      };
+
+      var pinBtns = document.querySelectorAll('.pin-btn');
+      var filterChips = document.querySelectorAll('.filter-chip');
+      var searchInput = document.getElementById('pin-search');
+
+      pinBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var name = btn.getAttribute('data-pin');
+          var info = pinData[name];
+          if (!info) return;
+
+          pinBtns.forEach(function (b) {
+            b.classList.remove('bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'border-light-primary', 'dark:border-dark-primary');
+            if (!b.classList.contains('bg-warning-container') && !b.classList.contains('bg-light-surface-container-low')) {
+              b.classList.add('bg-light-surface-container-lowest', 'dark:bg-dark-surface-container-lowest', 'text-light-on-surface', 'dark:text-dark-on-surface', 'border-light-outline-variant', 'dark:border-dark-outline-variant');
+            }
+          });
+          btn.classList.remove('bg-light-surface-container-lowest', 'dark:bg-dark-surface-container-lowest', 'bg-light-surface-container-low', 'dark:bg-dark-surface-container-low', 'text-light-on-surface', 'dark:text-dark-on-surface', 'border-light-outline-variant', 'dark:border-dark-outline-variant');
+          btn.classList.add('bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'border-light-primary', 'dark:border-dark-primary');
+
+          document.getElementById('insp-name').textContent = name;
+          document.getElementById('insp-role').textContent = info.role;
+          document.getElementById('insp-volt').textContent = info.volt;
+          document.getElementById('insp-desc').textContent = info.desc;
+          document.getElementById('insp-code').textContent = info.code;
+
+          var warnBox = document.getElementById('insp-warning');
+          if (info.warn) {
+            warnBox.hidden = false;
+            document.getElementById('insp-warning-text').textContent = info.warn;
+          } else {
+            warnBox.hidden = true;
+          }
+        });
+      });
+
+      filterChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var filter = chip.getAttribute('data-filter');
+          filterChips.forEach(function (c) {
+            c.setAttribute('aria-pressed', 'false');
+            c.classList.remove('bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'border-light-primary', 'dark:border-dark-primary');
+            c.classList.add('bg-light-surface-container-lowest', 'dark:bg-dark-surface-container-lowest', 'text-light-on-surface-variant', 'dark:text-dark-on-surface-variant', 'border-light-outline-variant', 'dark:border-dark-outline-variant');
+          });
+          chip.setAttribute('aria-pressed', 'true');
+          chip.classList.remove('bg-light-surface-container-lowest', 'dark:bg-dark-surface-container-lowest', 'text-light-on-surface-variant', 'dark:text-dark-on-surface-variant', 'border-light-outline-variant', 'dark:border-dark-outline-variant');
+          chip.classList.add('bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'border-light-primary', 'dark:border-dark-primary');
+
+          pinBtns.forEach(function (b) {
+            var tags = b.getAttribute('data-tags') || '';
+            b.classList.toggle('opacity-30', !(filter === 'all' || tags.indexOf(filter) !== -1));
+          });
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', function () {
+          var q = searchInput.value.trim().toLowerCase();
+          pinBtns.forEach(function (b) {
+            var name = (b.getAttribute('data-pin') || '').toLowerCase();
+            var tags = (b.getAttribute('data-tags') || '').toLowerCase();
+            var info = pinData[b.getAttribute('data-pin')] || {};
+            var hay = name + ' ' + tags + ' ' + (info.role || '').toLowerCase();
+            b.classList.toggle('opacity-30', q !== '' && hay.indexOf(q) === -1);
+          });
+        });
+      }
+
+      var aiBubble = document.getElementById('ai-bubble-btn');
+      var aiPanel = document.getElementById('ai-chat-panel');
+      var aiClose = document.getElementById('ai-close-btn');
+      var aiForm = document.getElementById('ai-chat-form');
+      var aiInput = document.getElementById('ai-chat-input');
+      var aiMessages = document.getElementById('ai-messages');
+
+      function toggleAi(open) {
+        aiPanel.hidden = !open;
+        aiBubble.setAttribute('aria-expanded', String(open));
+      }
+      if (aiBubble) aiBubble.addEventListener('click', function () { toggleAi(aiPanel.hidden); });
+      if (aiClose) aiClose.addEventListener('click', function () { toggleAi(false); });
+      if (aiForm) {
+        aiForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var q = aiInput.value.trim();
+          if (!q) return;
+          var u = document.createElement('div');
+          u.className = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary rounded p-sm max-w-[85%] self-end';
+          u.innerHTML = '<p class="font-body text-body-sm text-pretty"></p>';
+          u.firstChild.textContent = q;
+          aiMessages.appendChild(u);
+          aiInput.value = '';
+          var r = document.createElement('div');
+          r.className = 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container rounded p-sm max-w-[85%] self-start';
+          r.innerHTML = '<p class="font-body text-body-sm text-pretty">Mình gợi ý bạn chạm trực tiếp vào chân trên sơ đồ để xem điện áp 3.3V và cảnh báo Boot nhé!</p>';
+          aiMessages.appendChild(r);
+          aiMessages.scrollTop = aiMessages.scrollHeight;
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

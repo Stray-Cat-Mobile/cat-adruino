@@ -1,0 +1,471 @@
+<!DOCTYPE html><html lang="vi"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Lab — Trang chủ lộ trình học</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="1842498c83a755d5===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#004B71',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006494',
+        'light-on-primary-container': '#E6F2FF',
+        'light-secondary': '#006398',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DCEEFF',
+        'light-on-secondary-container': '#003351',
+        'light-tertiary': '#005049',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#D2F4EF',
+        'light-on-tertiary-container': '#003732',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F4F9FC',
+        'light-on-background': '#151D24',
+        'light-surface': '#F4F9FC',
+        'light-surface-dim': '#D8E2EA',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EBF3F9',
+        'light-surface-container': '#E1ECF4',
+        'light-surface-container-high': '#D6E4EE',
+        'light-surface-container-highest': '#CBDCE8',
+        'light-on-surface': '#151D24',
+        'light-surface-variant': '#DCE6EF',
+        'light-on-surface-variant': '#404B56',
+        'light-outline': '#6E7B87',
+        'light-outline-variant': '#C0CDD8',
+        'light-inverse-surface': '#1D2A35',
+        'light-inverse-on-surface': '#F4F9FC',
+        'light-inverse-primary': '#8ECDFF',
+        'dark-primary': '#8ECDFF',
+        'dark-on-primary': '#00344F',
+        'dark-primary-container': '#006494',
+        'dark-on-primary-container': '#E6F2FF',
+        'dark-secondary': '#93CCFF',
+        'dark-on-secondary': '#003351',
+        'dark-secondary-container': '#004B73',
+        'dark-on-secondary-container': '#DCEEFF',
+        'dark-tertiary': '#6BD8CB',
+        'dark-on-tertiary': '#003732',
+        'dark-tertiary-container': '#005049',
+        'dark-on-tertiary-container': '#D2F4EF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101417',
+        'dark-on-background': '#E0E2E7',
+        'dark-surface': '#101417',
+        'dark-surface-dim': '#101417',
+        'dark-surface-bright': '#36393D',
+        'dark-surface-container-lowest': '#0B0F12',
+        'dark-surface-container-low': '#191C1F',
+        'dark-surface-container': '#1D2023',
+        'dark-surface-container-high': '#272A2E',
+        'dark-surface-container-highest': '#323539',
+        'dark-on-surface': '#E0E2E7',
+        'dark-surface-variant': '#40484F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8A919A',
+        'dark-outline-variant': '#40484F',
+        'dark-inverse-surface': '#E0E2E7',
+        'dark-inverse-on-surface': '#2D3134',
+        'dark-inverse-primary': '#006494',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Be Vietnam Pro"', 'sans-serif'],
+        'body': ['"Be Vietnam Pro"', 'sans-serif'],
+        'label': ['"Be Vietnam Pro"', 'sans-serif'],
+        'code': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'code-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=Fira+Code:wght@400;500;600&amp;family=Outfit:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-md flex items-center justify-between gap-md">
+      <a href="../user-profile/HoSoCaNhan.html" aria-label="Mở hồ sơ cá nhân" class="flex items-center gap-sm hover:opacity-80 transition-opacity duration-state-change">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBNp2Z3SCTmz3Re5D58MaxVw_eW4gMSk6sP6se1Yz0brooJgDrGdiYsrdEuXZjHQRkE6TCOM6ezAz_6o-Hi9mo6kHp3nIJhZwnNY4z2rfKDT7c13Mc3DGGCC7Yp0F636CZBA-4F0HQkdwxNBzXGfYz2tjy39CRZ8uCvWH0uvehhy23ayqYdRWVGUp0kmC1SIal7tPXsBj56N7LlLhK-v45q4btRiLjnb6e7yCMhr_-ttrOJK5CGB-o2WZLIx58" alt="Mèo Kỹ Sư ESP32" class="w-9 h-9 rounded-full object-cover border border-light-primary dark:border-dark-primary shrink-0" data-stitch-original-src="0381bd1c1f4dd39a===../../images/engineer_cat_mascot.jpg">
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">ESP32 Lab</h1>
+          <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Cùng Mèo Kỹ Sư</span>
+        </div>
+      </a>
+
+      <div class="flex items-center gap-sm">
+        <div class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-warning-container text-on-warning-container border border-warning">
+          <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">5 ngày</span>
+        </div>
+        <button type="button" id="theme-toggle-btn" aria-label="Chuyển chế độ sáng / tối" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin pt-lg pb-24 flex flex-col gap-xl">
+
+      <!-- Progress Summary Card -->
+      <section aria-label="Tiến độ học tập">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Tiến độ lộ trình</span>
+              <h2 class="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="display-lg-mobile">4 / 12 bài</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Mèo Kỹ Sư: Học tiếp Chương 2 nhé!</p>
+            </div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBNp2Z3SCTmz3Re5D58MaxVw_eW4gMSk6sP6se1Yz0brooJgDrGdiYsrdEuXZjHQRkE6TCOM6ezAz_6o-Hi9mo6kHp3nIJhZwnNY4z2rfKDT7c13Mc3DGGCC7Yp0F636CZBA-4F0HQkdwxNBzXGfYz2tjy39CRZ8uCvWH0uvehhy23ayqYdRWVGUp0kmC1SIal7tPXsBj56N7LlLhK-v45q4btRiLjnb6e7yCMhr_-ttrOJK5CGB-o2WZLIx58" alt="Linh vật Mèo Kỹ Sư cầm bo mạch ESP32" class="w-16 h-16 rounded object-cover border border-light-outline-variant dark:border-dark-outline-variant shrink-0" data-stitch-original-src="0381bd1c1f4dd39a===../../images/engineer_cat_mascot.jpg">
+          </div>
+
+          <div class="flex items-center gap-sm">
+            <div class="flex-1 h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+              <div class="h-full w-1/3 bg-light-primary dark:bg-dark-primary rounded-full"></div>
+            </div>
+            <span class="font-code text-code-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="code-sm">33%</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Quick Access: Pinout & Daily Quiz -->
+      <section aria-label="Công cụ nhanh" class="grid grid-cols-2 gap-md items-stretch">
+        <a href="../esp32-pinout/SoDoChanESP32.html" data-component-id="card-quick-tool" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-md flex flex-col justify-between gap-md hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change ease-state-change">
+          <div class="flex items-center justify-between">
+            <span class="w-9 h-9 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">memory</span>
+            </span>
+            <span class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="code-sm">38 chân</span>
+          </div>
+          <div class="flex flex-col gap-xs">
+            <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Sơ đồ chân ESP32</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Tra cứu GPIO, ADC, PWM</p>
+          </div>
+        </a>
+
+        <a href="../daily-quiz/TracNghiemHangNgay.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-md flex flex-col justify-between gap-md hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change ease-state-change">
+          <div class="flex items-center justify-between">
+            <span class="w-9 h-9 rounded-sm bg-warning-container text-on-warning-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">quiz</span>
+            </span>
+            <span class="font-code text-code-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="code-sm">3 câu</span>
+          </div>
+          <div class="flex flex-col gap-xs">
+            <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Trắc nghiệm nhanh</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Ôn tập 2 phút hôm nay</p>
+          </div>
+        </a>
+      </section>
+
+      <!-- Learning Roadmap Modules -->
+      <section aria-label="Danh sách bài học" class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Lộ trình từng bước</h2>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">4 chương</span>
+        </div>
+
+        <!-- Module 1: Completed (Expandable) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded p-lg flex flex-col gap-sm">
+          <button type="button" class="chapter-toggle w-full text-left flex flex-col gap-sm" aria-expanded="false">
+            <div class="flex items-center justify-between gap-sm w-full">
+              <span class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="code-sm">CHƯƠNG 01</span>
+              <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-success-container text-on-success-container">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">Đã xong</span>
+              </span>
+            </div>
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Kiến trúc ESP32 &amp; GPIO số</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Mức logic 3.3V, ngõ vào/ra số và điện trở kéo lên nội.</p>
+          </button>
+          <ul class="chapter-lessons hidden pt-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-xs">
+            <li class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">1. Tổng quan lõi kép Xtensa LX6 &amp; 3.3V</li>
+            <li class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">2. Đọc nút bấm với INPUT_PULLUP</li>
+          </ul>
+        </article>
+
+        <!-- Module 2: Active Lesson Card -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-primary dark:border-dark-primary rounded p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-sm">
+            <span class="font-code text-code-sm text-light-primary dark:text-dark-primary" data-design-text-token="code-sm">CHƯƠNG 02 · ĐANG HỌC</span>
+            <span class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="code-sm">10 phút</span>
+          </div>
+          <div class="flex flex-col gap-xs">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Bài 3: Điều chế xung PWM với LEDC</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Cấu hình tần số 5000 Hz và độ phân giải 8-bit để điều chỉnh độ sáng LED trên chân GPIO2.
+            </p>
+          </div>
+          <footer>
+            <a href="../lesson-detail/ChiTietBaiHoc.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border border-light-primary dark:border-dark-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Học bài tiếp theo</span>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+            </a>
+          </footer>
+        </article>
+
+        <!-- Module 3: Upcoming (Expandable) -->
+        <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-lg flex flex-col gap-sm">
+          <button type="button" class="chapter-toggle w-full text-left flex items-center justify-between gap-md" aria-expanded="false">
+            <div class="flex flex-col gap-xs">
+              <span class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="code-sm">CHƯƠNG 03 · 3 BÀI</span>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Giao tiếp I2C, SPI &amp; UART</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Đọc cảm biến nhiệt độ BME280 và màn hình OLED.</p>
+            </div>
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant text-[20px] shrink-0" aria-hidden="true">expand_more</span>
+          </button>
+          <ul class="chapter-lessons hidden pt-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-xs">
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1. Quét địa chỉ I2C trên GPIO21 &amp; GPIO22</li>
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2. Giao tiếp SPI tốc độ cao với VSPI</li>
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">3. Debug qua UART &amp; Serial Monitor</li>
+          </ul>
+        </article>
+
+        <!-- Module 4: Upcoming (Expandable) -->
+        <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-lg flex flex-col gap-sm">
+          <button type="button" class="chapter-toggle w-full text-left flex items-center justify-between gap-md" aria-expanded="false">
+            <div class="flex flex-col gap-xs">
+              <span class="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="code-sm">CHƯƠNG 04 · 4 BÀI</span>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Wi-Fi &amp; Gửi dữ liệu MQTT</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Kết nối mạng nội bộ và đẩy telemetry lên broker.</p>
+            </div>
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant text-[20px] shrink-0" aria-hidden="true">expand_more</span>
+          </button>
+          <ul class="chapter-lessons hidden pt-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-xs">
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1. Kết nối Wi-Fi STA &amp; xử lý mất mạng</li>
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2. Tạo WebServer cấu hình cục bộ</li>
+            <li class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">3. Publish &amp; Subscribe MQTT JSON</li>
+          </ul>
+        </article>
+      </section>
+    </main>
+
+    <!-- Floating AI Chat Bubble & Popover (Icon Only 3D Cat) -->
+    <div class="fixed bottom-20 left-0 right-0 z-40 max-w-[390px] mx-auto px-page-margin pointer-events-none flex flex-col items-end gap-sm">
+      <section id="ai-chat-panel" hidden aria-label="Trợ lý Mèo Kỹ Sư AI" class="pointer-events-auto w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-primary dark:border-dark-primary rounded p-md flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDA44HT8cctSvXmTnwJn4dRXJg64UgWlNwkECLvm2gxpXPrnLpg9KM12n6jAelYBO4t7fRayiqVvcJwvP2b3gM3D4tXxrGTyCAYnYVaA2XvAyIcDUiMo9dZxLznLQo-Yoc0hYra8_lPRB-XfkxNn4gWig6H43nkDmM3QFM4GdsQk6nc4qwdKJgX7JhodcMET9OSRKttpXcfpo6LZMVYjlED_QA3WUJLkTzHlz5rit2xNgfMfNkutpPTAnw" alt="Mèo Kỹ Sư AI" class="w-8 h-8 rounded-full object-cover border border-light-primary dark:border-dark-primary shrink-0" data-stitch-original-src="064c04d161f3108f===../../images/engineer_cat_3d.jpg">
+            <div class="flex flex-col">
+              <span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Mèo Kỹ Sư AI</span>
+              <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Hỏi đáp ESP32 &amp; mạch nhúng</span>
+            </div>
+          </div>
+          <button type="button" id="ai-close-btn" aria-label="Đóng chat AI" class="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <div id="ai-messages" class="flex flex-col gap-sm max-h-48 overflow-y-auto">
+          <div class="bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container rounded p-sm max-w-[85%] self-start">
+            <p class="font-body text-body-sm text-pretty" data-design-text-token="body-sm">
+              Meow! Bạn cần hỏi về chân GPIO, lỗi nạp code hay cách nối cảm biến nào không?
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-xs">
+          <button type="button" class="ai-quick-prompt px-sm py-xs rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Chân ADC nào ổn định?</span>
+          </button>
+          <button type="button" class="ai-quick-prompt px-sm py-xs rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Tại sao GPIO12 lỗi boot?</span>
+          </button>
+        </div>
+
+        <form id="ai-chat-form" class="flex items-center gap-xs">
+          <input id="ai-chat-input" type="text" placeholder="Hỏi Mèo Kỹ Sư..." class="flex-1 px-md py-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <button type="submit" aria-label="Gửi câu hỏi" class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 hover:bg-light-primary-container">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          </button>
+        </form>
+      </section>
+
+      <button type="button" id="ai-bubble-btn" aria-label="Hỏi Mèo Kỹ Sư AI" aria-expanded="false" aria-controls="ai-chat-panel" class="pointer-events-auto w-14 h-14 rounded-full overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-2 border-light-primary dark:border-dark-primary hover:scale-105 transition-transform duration-state-change">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDA44HT8cctSvXmTnwJn4dRXJg64UgWlNwkECLvm2gxpXPrnLpg9KM12n6jAelYBO4t7fRayiqVvcJwvP2b3gM3D4tXxrGTyCAYnYVaA2XvAyIcDUiMo9dZxLznLQo-Yoc0hYra8_lPRB-XfkxNn4gWig6H43nkDmM3QFM4GdsQk6nc4qwdKJgX7JhodcMET9OSRKttpXcfpo6LZMVYjlED_QA3WUJLkTzHlz5rit2xNgfMfNkutpPTAnw" alt="Mèo Kỹ Sư AI 3D" class="w-full h-full object-cover" data-stitch-original-src="064c04d161f3108f===../../images/engineer_cat_3d.jpg">
+      </button>
+    </div>
+
+    <!-- Bottom Tab Bar Navigation (iOS 4-tab shell) -->
+    <nav aria-label="Điều hướng chính" class="fixed bottom-0 left-0 right-0 z-30 max-w-[390px] mx-auto bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="grid grid-cols-4 py-sm px-xs">
+        <a href="TrangChuLoTrinh.html" aria-current="page" class="flex flex-col items-center justify-center py-xs gap-xs text-light-primary dark:text-dark-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">route</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Lộ trình</span>
+        </a>
+        <a href="../esp32-pinout/SoDoChanESP32.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">memory</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Chân ESP32</span>
+        </a>
+        <a href="../practice-lab/ThucHanhMach.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">code</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Thực hành</span>
+        </a>
+        <a href="../daily-quiz/TracNghiemHangNgay.html" class="flex flex-col items-center justify-center py-xs gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">quiz</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Trắc nghiệm</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle-btn');
+      var themeIcon = document.getElementById('theme-icon');
+
+      function applyTheme(isDark) {
+        html.classList.toggle('dark', isDark);
+        if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      }
+
+      try {
+        if (localStorage.getItem('esp32lab-theme') === 'dark') applyTheme(true);
+      } catch (e) {}
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var next = !html.classList.contains('dark');
+          applyTheme(next);
+          try { localStorage.setItem('esp32lab-theme', next ? 'dark' : 'light'); } catch (e) {}
+        });
+      }
+
+      document.querySelectorAll('.chapter-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var list = btn.parentElement.querySelector('.chapter-lessons');
+          if (!list) return;
+          var expanded = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', String(!expanded));
+          list.classList.toggle('hidden', expanded);
+        });
+      });
+
+      var aiBubble = document.getElementById('ai-bubble-btn');
+      var aiPanel = document.getElementById('ai-chat-panel');
+      var aiClose = document.getElementById('ai-close-btn');
+      var aiForm = document.getElementById('ai-chat-form');
+      var aiInput = document.getElementById('ai-chat-input');
+      var aiMessages = document.getElementById('ai-messages');
+      var quickBtns = document.querySelectorAll('.ai-quick-prompt');
+
+      function toggleAi(open) {
+        aiPanel.hidden = !open;
+        aiBubble.setAttribute('aria-expanded', String(open));
+      }
+
+      function appendMessage(text, isUser) {
+        var wrap = document.createElement('div');
+        wrap.className = isUser
+          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary rounded p-sm max-w-[85%] self-end'
+          : 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container rounded p-sm max-w-[85%] self-start';
+        var p = document.createElement('p');
+        p.className = 'font-body text-body-sm text-pretty';
+        p.textContent = text;
+        wrap.appendChild(p);
+        aiMessages.appendChild(wrap);
+        aiMessages.scrollTop = aiMessages.scrollHeight;
+      }
+
+      function replyFor(q) {
+        if (q.indexOf('ADC') !== -1) return 'Hãy dùng bộ ADC1 (GPIO32–GPIO39) vì ADC2 sẽ bị xung đột khi bạn bật Wi-Fi!';
+        if (q.indexOf('GPIO12') !== -1) return 'GPIO12 là Strapping Pin: nếu bị kéo HIGH lúc khởi động, chip sẽ chọn sai điện áp Flash và lỗi boot.';
+        return 'Mình đã ghi nhận câu hỏi "' + q + '". Bạn có thể kiểm tra nhanh trong tab Chân ESP32 hoặc bài PWM nhé!';
+      }
+
+      if (aiBubble) aiBubble.addEventListener('click', function () { toggleAi(aiPanel.hidden); });
+      if (aiClose) aiClose.addEventListener('click', function () { toggleAi(false); });
+      quickBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          var q = b.textContent.trim();
+          appendMessage(q, true);
+          appendMessage(replyFor(q), false);
+        });
+      });
+      if (aiForm) {
+        aiForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var q = aiInput.value.trim();
+          if (!q) return;
+          appendMessage(q, true);
+          aiInput.value = '';
+          appendMessage(replyFor(q), false);
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
