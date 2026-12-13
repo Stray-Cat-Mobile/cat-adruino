@@ -11,7 +11,7 @@ import { ResilientImage } from './MascotImage';
 
 export interface PracticeLabViewProps {
   labRuns: LabRunRecord[];
-  customGeminiKey?: string;
+  aiLabel?: string;
   geminiModel?: string;
   onOpenLesson: (lessonId: string) => void;
   onRecordLabRun: (run: { projectId: string; projectTitle: string; pin: string }) => void;
@@ -157,7 +157,7 @@ function renderFormattedText(text: string) {
 
 export function PracticeLabView({
   labRuns,
-  customGeminiKey,
+  aiLabel,
   geminiModel,
   onOpenLesson,
   onRecordLabRun,
@@ -185,7 +185,9 @@ export function PracticeLabView({
   ]);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [simErrorFlag, setSimErrorFlag] = useState<boolean>(false);
+  const [simXpRewardVisible, setSimXpRewardVisible] = useState<boolean>(false);
   const streamTimersRef = useRef<number[]>([]);
+  const xpBadgeTimerRef = useRef<number | null>(null);
   const serialBoxRef = useRef<HTMLDivElement | null>(null);
   const benchRef = useRef<HTMLElement | null>(null);
 
@@ -234,6 +236,9 @@ export function PracticeLabView({
   useEffect(() => {
     return () => {
       clearStreamTimers();
+      if (xpBadgeTimerRef.current !== null) {
+        window.clearTimeout(xpBadgeTimerRef.current);
+      }
     };
   }, []);
 
@@ -320,6 +325,13 @@ export function PracticeLabView({
     const hasFatalError = pinAnalysis.severity === 'error';
     setSimErrorFlag(hasFatalError);
     setIsStreaming(true);
+    setSimXpRewardVisible(true);
+    if (xpBadgeTimerRef.current !== null) {
+      window.clearTimeout(xpBadgeTimerRef.current);
+    }
+    xpBadgeTimerRef.current = window.setTimeout(() => {
+      setSimXpRewardVisible(false);
+    }, 2600);
     setSerialLogs([
       `--- Khởi chạy ${activeProject.title} @ ${activeProject.baudRate} baud (${selectedPin}) ---`,
     ]);
@@ -1034,6 +1046,9 @@ export function PracticeLabView({
                   <span className="font-label text-label-lg whitespace-nowrap">
                     {isStreaming ? 'Đang chạy mô phỏng...' : 'Chạy mô phỏng'}
                   </span>
+                  <span className="font-code text-code-sm px-1.5 py-0.5 rounded-full bg-white/15 text-current tabular-nums whitespace-nowrap">
+                    +10 XP
+                  </span>
                 </button>
               </div>
             </div>
@@ -1054,6 +1069,14 @@ export function PracticeLabView({
                   <span className="font-code text-code-sm text-[#CBE3F5] truncate">
                     Serial Monitor · {activeProject.baudRate} baud
                   </span>
+                  {simXpRewardVisible && (
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-0.5 font-code text-[10px] px-1.5 py-0.5 rounded-full bg-[#15803D]/30 text-[#6EE7B7] border border-[#22C55E]/40 shrink-0 tabular-nums"
+                    >
+                      ⚡ +10 XP
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1152,13 +1175,22 @@ export function PracticeLabView({
                     <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
                       Giải thích code cùng Mèo AI
                     </span>
-                    <span className="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {customGeminiKey?.trim()
-                        ? `Gemini Key cá nhân · ${geminiModel || 'gemini-2.5-flash'}`
-                        : `Model: ${geminiModel || 'gemini-2.5-flash'}`}
+                    <span className="font-code text-code-sm text-light-primary dark:text-dark-primary">
+                      {aiLabel && /gemini/i.test(aiLabel)
+                        ? `Gemini AI · ${geminiModel || 'gemini-2.5-flash'}`
+                        : 'Mèo AI · Sẵn sàng'}
                     </span>
                   </div>
                 </div>
+                <span
+                  className={`font-code text-code-sm px-2 py-0.5 rounded-full shrink-0 ${
+                    aiLabel && /gemini/i.test(aiLabel)
+                      ? 'bg-success-container text-on-success-container'
+                      : 'bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border border-light-tertiary/30 dark:border-dark-tertiary/30'
+                  }`}
+                >
+                  {aiLabel && /gemini/i.test(aiLabel) ? 'Gemini AI' : 'Mèo AI · Sẵn sàng'}
+                </span>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-2">
@@ -1199,11 +1231,11 @@ export function PracticeLabView({
                     <span
                       className={`font-code text-code-sm px-2 py-0.5 rounded-full border ${
                         activeExplain.mode === 'gemini'
-                          ? 'bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border-light-tertiary dark:border-dark-tertiary'
-                          : 'bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant'
+                          ? 'bg-success-container text-on-success-container border-success/40'
+                          : 'bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border-light-tertiary/40 dark:border-dark-tertiary/40'
                       }`}
                     >
-                      {activeExplain.mode === 'gemini' ? 'Gemini AI' : 'Offline'}
+                      {activeExplain.mode === 'gemini' ? 'Gemini AI' : 'Mèo AI · Sẵn sàng'}
                     </span>
                   </div>
                   <div className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-line leading-relaxed text-pretty">

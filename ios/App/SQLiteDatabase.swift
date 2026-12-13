@@ -28,6 +28,21 @@ struct APIResponse {
     }
 }
 
+private func decodeFlexibleInt<K: CodingKey>(
+    _ container: KeyedDecodingContainer<K>,
+    forKey key: K
+) -> Int? {
+    if let intVal = try? container.decode(Int.self, forKey: key) {
+        return intVal
+    }
+    if let doubleVal = try? container.decode(Double.self, forKey: key),
+       doubleVal.isFinite,
+       abs(doubleVal) <= 1_000_000_000 {
+        return Int(doubleVal.rounded())
+    }
+    return nil
+}
+
 struct UserSettingsDTO: Codable {
     var displayName: String
     var learningGoal: String
@@ -37,6 +52,16 @@ struct UserSettingsDTO: Codable {
     var geminiModel: String
     var syncEnabled: Bool
 
+    enum CodingKeys: String, CodingKey {
+        case displayName
+        case learningGoal
+        case onboardingCompleted
+        case serverBaseUrl
+        case customGeminiKey
+        case geminiModel
+        case syncEnabled
+    }
+
     static var `default`: UserSettingsDTO {
         UserSettingsDTO(
             displayName: "Kỹ Sư Tập Sự",
@@ -44,9 +69,42 @@ struct UserSettingsDTO: Codable {
             onboardingCompleted: false,
             serverBaseUrl: "",
             customGeminiKey: "",
-            geminiModel: "gemini-2.5-flash",
+            geminiModel: SQLiteDatabase.bundleGeminiModel(),
             syncEnabled: false
         )
+    }
+
+    init(
+        displayName: String,
+        learningGoal: String,
+        onboardingCompleted: Bool,
+        serverBaseUrl: String,
+        customGeminiKey: String,
+        geminiModel: String,
+        syncEnabled: Bool
+    ) {
+        self.displayName = displayName
+        self.learningGoal = learningGoal
+        self.onboardingCompleted = onboardingCompleted
+        self.serverBaseUrl = serverBaseUrl
+        self.customGeminiKey = customGeminiKey
+        self.geminiModel = geminiModel
+        self.syncEnabled = syncEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let def = UserSettingsDTO.default
+        let decodedName = (try? c.decode(String.self, forKey: .displayName))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.displayName = (decodedName?.isEmpty == false) ? decodedName! : def.displayName
+        let decodedGoal = try? c.decode(String.self, forKey: .learningGoal)
+        self.learningGoal = (decodedGoal != nil && ["basics", "sensors", "iot"].contains(decodedGoal!)) ? decodedGoal! : def.learningGoal
+        self.onboardingCompleted = (try? c.decode(Bool.self, forKey: .onboardingCompleted)) ?? def.onboardingCompleted
+        self.serverBaseUrl = (try? c.decode(String.self, forKey: .serverBaseUrl)) ?? def.serverBaseUrl
+        self.customGeminiKey = (try? c.decode(String.self, forKey: .customGeminiKey)) ?? def.customGeminiKey
+        let decodedModel = (try? c.decode(String.self, forKey: .geminiModel))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.geminiModel = (decodedModel?.isEmpty == false) ? decodedModel! : def.geminiModel
+        self.syncEnabled = (try? c.decode(Bool.self, forKey: .syncEnabled)) ?? def.syncEnabled
     }
 }
 
@@ -68,18 +126,165 @@ struct LabRunRecordDTO: Codable {
     var createdAt: String
 }
 
+struct StageProgressRecordDTO: Codable {
+    var stageId: String
+    var stars: Int
+    var bestAccuracy: Int
+    var attempts: Int
+    var bestXp: Int
+    var completedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case stageId
+        case stars
+        case bestAccuracy
+        case attempts
+        case bestXp
+        case completedAt
+    }
+
+    init(
+        stageId: String,
+        stars: Int,
+        bestAccuracy: Int,
+        attempts: Int,
+        bestXp: Int,
+        completedAt: String
+    ) {
+        self.stageId = stageId
+        self.stars = min(3, max(1, stars))
+        self.bestAccuracy = min(100, max(0, bestAccuracy))
+        self.attempts = max(1, attempts)
+        self.bestXp = max(0, bestXp)
+        self.completedAt = completedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.stageId = (try? c.decode(String.self, forKey: .stageId)) ?? ""
+        self.stars = min(3, max(1, decodeFlexibleInt(c, forKey: .stars) ?? 1))
+        self.bestAccuracy = min(100, max(0, decodeFlexibleInt(c, forKey: .bestAccuracy) ?? 0))
+        self.attempts = max(1, decodeFlexibleInt(c, forKey: .attempts) ?? 1)
+        self.bestXp = max(0, decodeFlexibleInt(c, forKey: .bestXp) ?? 0)
+        self.completedAt = (try? c.decode(String.self, forKey: .completedAt)) ?? ""
+    }
+}
+
 struct PersistedProgressDTO: Codable {
     var completedLessonIds: [String]
     var bookmarkedLessonIds: [String]
     var checkedWiresByLesson: [String: [String]]
     var passedCheckpointIds: [String]
     var streakDays: Int
+    var longestStreak: Int
+    var lastActiveDate: String
+    var activityDates: [String]
+    var streakFreezes: Int
+    var xp: Int
+    var dailyXp: Int
+    var dailyXpGoal: Int
+    var dailyXpDate: String
+    var completedStages: [String: StageProgressRecordDTO]
     var quizzesCompleted: Int
     var quizHistory: [QuizAttemptDTO]
     var labRuns: [LabRunRecordDTO]
     var unlockedAchievementIds: [String]
     var settings: UserSettingsDTO
     var updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case completedLessonIds
+        case bookmarkedLessonIds
+        case checkedWiresByLesson
+        case passedCheckpointIds
+        case streakDays
+        case longestStreak
+        case lastActiveDate
+        case activityDates
+        case streakFreezes
+        case xp
+        case dailyXp
+        case dailyXpGoal
+        case dailyXpDate
+        case completedStages
+        case quizzesCompleted
+        case quizHistory
+        case labRuns
+        case unlockedAchievementIds
+        case settings
+        case updatedAt
+    }
+
+    init(
+        completedLessonIds: [String],
+        bookmarkedLessonIds: [String],
+        checkedWiresByLesson: [String: [String]],
+        passedCheckpointIds: [String],
+        streakDays: Int,
+        longestStreak: Int,
+        lastActiveDate: String,
+        activityDates: [String],
+        streakFreezes: Int,
+        xp: Int,
+        dailyXp: Int,
+        dailyXpGoal: Int,
+        dailyXpDate: String,
+        completedStages: [String: StageProgressRecordDTO],
+        quizzesCompleted: Int,
+        quizHistory: [QuizAttemptDTO],
+        labRuns: [LabRunRecordDTO],
+        unlockedAchievementIds: [String],
+        settings: UserSettingsDTO,
+        updatedAt: String
+    ) {
+        self.completedLessonIds = completedLessonIds
+        self.bookmarkedLessonIds = bookmarkedLessonIds
+        self.checkedWiresByLesson = checkedWiresByLesson
+        self.passedCheckpointIds = passedCheckpointIds
+        let safeStreak = max(0, streakDays)
+        self.streakDays = safeStreak
+        self.longestStreak = max(safeStreak, longestStreak)
+        self.lastActiveDate = lastActiveDate
+        self.activityDates = activityDates
+        self.streakFreezes = min(5, max(0, streakFreezes))
+        self.xp = max(0, xp)
+        self.dailyXp = max(0, dailyXp)
+        self.dailyXpGoal = [50, 100, 150].contains(dailyXpGoal) ? dailyXpGoal : 50
+        self.dailyXpDate = dailyXpDate
+        self.completedStages = completedStages
+        self.quizzesCompleted = max(0, quizzesCompleted)
+        self.quizHistory = quizHistory
+        self.labRuns = labRuns
+        self.unlockedAchievementIds = unlockedAchievementIds
+        self.settings = settings
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.completedLessonIds = (try? c.decode([String].self, forKey: .completedLessonIds)) ?? []
+        self.bookmarkedLessonIds = (try? c.decode([String].self, forKey: .bookmarkedLessonIds)) ?? []
+        self.checkedWiresByLesson = (try? c.decode([String: [String]].self, forKey: .checkedWiresByLesson)) ?? [:]
+        self.passedCheckpointIds = (try? c.decode([String].self, forKey: .passedCheckpointIds)) ?? []
+        let decodedStreak = max(0, decodeFlexibleInt(c, forKey: .streakDays) ?? 0)
+        self.streakDays = decodedStreak
+        self.longestStreak = max(decodedStreak, decodeFlexibleInt(c, forKey: .longestStreak) ?? 0)
+        self.lastActiveDate = (try? c.decode(String.self, forKey: .lastActiveDate)) ?? ""
+        self.activityDates = (try? c.decode([String].self, forKey: .activityDates)) ?? []
+        self.streakFreezes = min(5, max(0, decodeFlexibleInt(c, forKey: .streakFreezes) ?? 1))
+        self.xp = max(0, decodeFlexibleInt(c, forKey: .xp) ?? 0)
+        self.dailyXp = max(0, decodeFlexibleInt(c, forKey: .dailyXp) ?? 0)
+        let rawGoal = decodeFlexibleInt(c, forKey: .dailyXpGoal) ?? 50
+        self.dailyXpGoal = [50, 100, 150].contains(rawGoal) ? rawGoal : 50
+        self.dailyXpDate = (try? c.decode(String.self, forKey: .dailyXpDate)) ?? ""
+        self.completedStages = (try? c.decode([String: StageProgressRecordDTO].self, forKey: .completedStages)) ?? [:]
+        self.quizzesCompleted = max(0, decodeFlexibleInt(c, forKey: .quizzesCompleted) ?? 0)
+        self.quizHistory = (try? c.decode([QuizAttemptDTO].self, forKey: .quizHistory)) ?? []
+        self.labRuns = (try? c.decode([LabRunRecordDTO].self, forKey: .labRuns)) ?? []
+        self.unlockedAchievementIds = (try? c.decode([String].self, forKey: .unlockedAchievementIds)) ?? []
+        self.settings = (try? c.decode(UserSettingsDTO.self, forKey: .settings)) ?? .default
+        self.updatedAt = (try? c.decode(String.self, forKey: .updatedAt)) ?? ""
+    }
 
     static func fresh(preservingSettings existing: UserSettingsDTO? = nil, updatedAt: String) -> PersistedProgressDTO {
         PersistedProgressDTO(
@@ -88,6 +293,15 @@ struct PersistedProgressDTO: Codable {
             checkedWiresByLesson: [:],
             passedCheckpointIds: [],
             streakDays: 0,
+            longestStreak: 0,
+            lastActiveDate: "",
+            activityDates: [],
+            streakFreezes: 1,
+            xp: 0,
+            dailyXp: 0,
+            dailyXpGoal: 50,
+            dailyXpDate: "",
+            completedStages: [:],
             quizzesCompleted: 0,
             quizHistory: [],
             labRuns: [],
@@ -113,6 +327,8 @@ struct ServerHealthDTO: Codable {
     var storage: String
     var aiConfigured: Bool
     var aiModel: String
+    var aiLabel: String
+    var aiMode: String
     var version: String
 }
 
@@ -159,6 +375,12 @@ struct ExplainCodeResponseDTO: Codable {
 
 final class SQLiteDatabase {
     static let shared = SQLiteDatabase()
+
+    private static let streakFreezeCostXp = 100
+    private static let maxStreakFreezes = 5
+    private static let defaultStreakFreezes = 1
+    private static let defaultDailyXpGoal = 50
+    private static let maxActivityDates = 35
 
     private let dbQueue = DispatchQueue(label: "com.straycat.esp32lab.sqlite")
     private var db: OpaquePointer?
@@ -237,6 +459,7 @@ final class SQLiteDatabase {
                 var progress = self.loadOrCreateProgress(sessionId: sessionId)
                 let patch = (jsonBody["progress"] as? [String: Any]) ?? jsonBody
                 self.applyProgressPatch(patch, onto: &progress)
+                self.normalizeProgress(&progress)
                 progress.unlockedAchievementIds = self.computeAchievements(for: progress)
                 progress.updatedAt = Self.isoNow()
                 self.saveProgress(sessionId: sessionId, progress: progress)
@@ -263,21 +486,33 @@ final class SQLiteDatabase {
         case ("POST", "/api/quiz/submit"):
             dbQueue.async {
                 var progress = self.loadOrCreateProgress(sessionId: sessionId)
+                let total = max(Self.intValue(jsonBody["total"]) ?? 3, 1)
+                let score = min(max(Self.intValue(jsonBody["score"]) ?? 0, 0), total)
+                let rawMode = (jsonBody["mode"] as? String) ?? "daily"
+                let mode = ["daily", "topic", "timed"].contains(rawMode) ? rawMode : "daily"
                 let attempt = QuizAttemptDTO(
                     id: (jsonBody["id"] as? String) ?? "quiz-\(UUID().uuidString.prefix(8))",
-                    mode: (jsonBody["mode"] as? String) ?? "daily",
-                    topic: (jsonBody["topic"] as? String) ?? "Tổng hợp",
-                    score: Self.intValue(jsonBody["score"]) ?? 0,
-                    total: max(Self.intValue(jsonBody["total"]) ?? 1, 1),
-                    durationSeconds: Self.intValue(jsonBody["durationSeconds"]) ?? 0,
+                    mode: mode,
+                    topic: (jsonBody["topic"] as? String) ?? "Tổng hợp ESP32",
+                    score: score,
+                    total: total,
+                    durationSeconds: max(Self.intValue(jsonBody["durationSeconds"]) ?? 0, 0),
                     createdAt: (jsonBody["createdAt"] as? String) ?? Self.isoNow()
                 )
-                progress.streakDays = Self.computeNextStreakDays(current: progress, attemptIso: attempt.createdAt)
+                let perfectBonus = (attempt.score == attempt.total && attempt.total > 0) ? 10 : 0
+                let xpEarned = attempt.score * 5 + perfectBonus
+                let attemptDateKey = Self.sanitizeDateKey(String(attempt.createdAt.prefix(10)))
+                Self.applyXpAndStreakReward(
+                    onto: &progress,
+                    xpDelta: xpEarned,
+                    dateKeyInput: attemptDateKey.isEmpty ? nil : attemptDateKey
+                )
                 progress.quizHistory.insert(attempt, at: 0)
                 if progress.quizHistory.count > 50 {
                     progress.quizHistory = Array(progress.quizHistory.prefix(50))
                 }
                 progress.quizzesCompleted += 1
+                self.normalizeProgress(&progress)
                 progress.unlockedAchievementIds = self.computeAchievements(for: progress)
                 progress.updatedAt = Self.isoNow()
                 self.saveProgress(sessionId: sessionId, progress: progress)
@@ -294,13 +529,125 @@ final class SQLiteDatabase {
                     pin: (jsonBody["pin"] as? String) ?? "GPIO2",
                     createdAt: (jsonBody["createdAt"] as? String) ?? Self.isoNow()
                 )
+                let runDateKey = Self.sanitizeDateKey(String(run.createdAt.prefix(10)))
+                Self.applyXpAndStreakReward(
+                    onto: &progress,
+                    xpDelta: 10,
+                    dateKeyInput: runDateKey.isEmpty ? nil : runDateKey
+                )
                 progress.labRuns.insert(run, at: 0)
                 if progress.labRuns.count > 50 {
                     progress.labRuns = Array(progress.labRuns.prefix(50))
                 }
-                if progress.streakDays < 1 {
-                    progress.streakDays = 1
+                self.normalizeProgress(&progress)
+                progress.unlockedAchievementIds = self.computeAchievements(for: progress)
+                progress.updatedAt = Self.isoNow()
+                self.saveProgress(sessionId: sessionId, progress: progress)
+                completion(.json(ProgressResponseDTO(progress: progress)))
+            }
+
+        case ("POST", "/api/practice/stage-complete"):
+            dbQueue.async {
+                let stageId = ((jsonBody["stageId"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !stageId.isEmpty else {
+                    completion(.error("stageId là bắt buộc", statusCode: 400))
+                    return
                 }
+                guard let rawStars = Self.strictIntValue(jsonBody["stars"]),
+                      (1...3).contains(rawStars) else {
+                    completion(.error("stars phải là số nguyên từ 1 đến 3", statusCode: 400))
+                    return
+                }
+                guard let rawAccuracy = Self.numberValue(jsonBody["accuracy"]),
+                      rawAccuracy >= 0, rawAccuracy <= 100 else {
+                    completion(.error("accuracy phải nằm trong khoảng 0 đến 100", statusCode: 400))
+                    return
+                }
+                guard let rawXpEarned = Self.numberValue(jsonBody["xpEarned"]),
+                      rawXpEarned >= 0 else {
+                    completion(.error("xpEarned phải là số không âm", statusCode: 400))
+                    return
+                }
+
+                var validatedDateKey: String? = nil
+                if let rawDateObj = jsonBody["dateKey"], !(rawDateObj is NSNull) {
+                    if let rawDateStr = rawDateObj as? String {
+                        let trimmedKey = rawDateStr.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmedKey.isEmpty {
+                            guard Self.parseDateKeyToUtcDate(trimmedKey) != nil else {
+                                completion(.error("dateKey phải có định dạng YYYY-MM-DD hợp lệ", statusCode: 400))
+                                return
+                            }
+                            validatedDateKey = trimmedKey
+                        }
+                    } else {
+                        completion(.error("dateKey phải có định dạng YYYY-MM-DD hợp lệ", statusCode: 400))
+                        return
+                    }
+                }
+
+                let accuracy = min(100, max(0, Int(rawAccuracy.rounded())))
+                let xpEarned = max(0, Int(min(rawXpEarned, 1_000_000_000.0).rounded(.down)))
+                let nowIso = Self.isoNow()
+
+                var progress = self.loadOrCreateProgress(sessionId: sessionId)
+                if let prev = progress.completedStages[stageId] {
+                    progress.completedStages[stageId] = StageProgressRecordDTO(
+                        stageId: stageId,
+                        stars: max(prev.stars, rawStars),
+                        bestAccuracy: max(prev.bestAccuracy, accuracy),
+                        attempts: prev.attempts + 1,
+                        bestXp: max(prev.bestXp, xpEarned),
+                        completedAt: nowIso
+                    )
+                } else {
+                    progress.completedStages[stageId] = StageProgressRecordDTO(
+                        stageId: stageId,
+                        stars: rawStars,
+                        bestAccuracy: accuracy,
+                        attempts: 1,
+                        bestXp: xpEarned,
+                        completedAt: nowIso
+                    )
+                }
+
+                Self.applyXpAndStreakReward(
+                    onto: &progress,
+                    xpDelta: xpEarned,
+                    dateKeyInput: validatedDateKey
+                )
+                self.normalizeProgress(&progress)
+                progress.unlockedAchievementIds = self.computeAchievements(for: progress)
+                progress.updatedAt = nowIso
+                self.saveProgress(sessionId: sessionId, progress: progress)
+                completion(.json(ProgressResponseDTO(progress: progress)))
+            }
+
+        case ("POST", "/api/streak/buy-freeze"):
+            dbQueue.async {
+                var progress = self.loadOrCreateProgress(sessionId: sessionId)
+                if progress.streakFreezes >= Self.maxStreakFreezes {
+                    completion(
+                        .error(
+                            "Bạn đã sở hữu tối đa \(Self.maxStreakFreezes) Khiên đóng băng Streak!",
+                            statusCode: 400
+                        )
+                    )
+                    return
+                }
+                if progress.xp < Self.streakFreezeCostXp {
+                    completion(
+                        .error(
+                            "Không đủ EXP! Cần \(Self.streakFreezeCostXp) EXP để mua Khiên đóng băng Streak (hiện có \(progress.xp) EXP).",
+                            statusCode: 400
+                        )
+                    )
+                    return
+                }
+                progress.xp -= Self.streakFreezeCostXp
+                progress.streakFreezes += 1
+                self.normalizeProgress(&progress)
                 progress.unlockedAchievementIds = self.computeAchievements(for: progress)
                 progress.updatedAt = Self.isoNow()
                 self.saveProgress(sessionId: sessionId, progress: progress)
@@ -396,8 +743,13 @@ final class SQLiteDatabase {
             return nil
         }
         let jsonString = String(cString: cStr)
-        guard let data = jsonString.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(PersistedProgressDTO.self, from: data)
+        guard let data = jsonString.data(using: .utf8),
+              var decoded = try? JSONDecoder().decode(PersistedProgressDTO.self, from: data) else {
+            return nil
+        }
+        normalizeProgress(&decoded)
+        decoded.unlockedAchievementIds = computeAchievements(for: decoded)
+        return decoded
     }
 
     private func saveProgress(sessionId: String, progress: PersistedProgressDTO) {
@@ -425,6 +777,54 @@ final class SQLiteDatabase {
         sqlite3_step(stmt)
     }
 
+    private func normalizeProgress(_ progress: inout PersistedProgressDTO) {
+        progress.streakDays = max(0, progress.streakDays)
+        progress.longestStreak = max(progress.longestStreak, progress.streakDays)
+        progress.streakFreezes = min(Self.maxStreakFreezes, max(0, progress.streakFreezes))
+        progress.xp = max(0, progress.xp)
+        progress.dailyXp = max(0, progress.dailyXp)
+        if ![50, 100, 150].contains(progress.dailyXpGoal) {
+            progress.dailyXpGoal = Self.defaultDailyXpGoal
+        }
+        progress.dailyXpDate = Self.sanitizeDateKey(progress.dailyXpDate)
+        progress.activityDates = Self.sanitizeActivityDates(progress.activityDates)
+        progress.lastActiveDate = Self.sanitizeDateKey(progress.lastActiveDate)
+
+        // Backward compatibility for legacy stored rows missing lastActiveDate/activityDates
+        if progress.lastActiveDate.isEmpty {
+            if let latestActivity = progress.activityDates.last {
+                progress.lastActiveDate = latestActivity
+            } else if progress.streakDays > 0, let firstQuiz = progress.quizHistory.first {
+                let inferred = Self.sanitizeDateKey(String(firstQuiz.createdAt.prefix(10)))
+                if !inferred.isEmpty {
+                    progress.lastActiveDate = inferred
+                    progress.activityDates = Self.sanitizeActivityDates(progress.activityDates, extraDateKey: inferred)
+                }
+            }
+        }
+
+        var cleanedStages: [String: StageProgressRecordDTO] = [:]
+        for (key, rec) in progress.completedStages {
+            let cleanId = rec.stageId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? key.trimmingCharacters(in: .whitespacesAndNewlines)
+                : rec.stageId.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanId.isEmpty else { continue }
+            cleanedStages[cleanId] = StageProgressRecordDTO(
+                stageId: cleanId,
+                stars: rec.stars,
+                bestAccuracy: rec.bestAccuracy,
+                attempts: rec.attempts,
+                bestXp: rec.bestXp,
+                completedAt: rec.completedAt.isEmpty ? Self.isoNow() : rec.completedAt
+            )
+        }
+        progress.completedStages = cleanedStages
+
+        if progress.updatedAt.isEmpty {
+            progress.updatedAt = Self.isoNow()
+        }
+    }
+
     private func applyProgressPatch(_ patch: [String: Any], onto progress: inout PersistedProgressDTO) {
         if let completed = patch["completedLessonIds"] as? [String] {
             progress.completedLessonIds = Array(NSOrderedSet(array: completed)) as? [String] ?? completed
@@ -445,6 +845,84 @@ final class SQLiteDatabase {
         }
         if let streak = Self.intValue(patch["streakDays"]) {
             progress.streakDays = max(0, streak)
+        }
+        if let longest = Self.intValue(patch["longestStreak"]) {
+            progress.longestStreak = max(progress.streakDays, max(0, longest))
+        } else {
+            progress.longestStreak = max(progress.longestStreak, progress.streakDays)
+        }
+        if let lastActive = patch["lastActiveDate"] as? String {
+            let trimmed = lastActive.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                progress.lastActiveDate = ""
+            } else {
+                let valid = Self.sanitizeDateKey(trimmed)
+                if !valid.isEmpty {
+                    progress.lastActiveDate = valid
+                }
+            }
+        }
+        if let activityDates = patch["activityDates"] as? [String] {
+            progress.activityDates = Self.sanitizeActivityDates(activityDates)
+        }
+        if let freezes = Self.intValue(patch["streakFreezes"]) {
+            progress.streakFreezes = min(Self.maxStreakFreezes, max(0, freezes))
+        }
+        if let xp = Self.intValue(patch["xp"]) {
+            progress.xp = max(0, xp)
+        }
+        if let dailyXp = Self.intValue(patch["dailyXp"]) {
+            progress.dailyXp = max(0, dailyXp)
+        }
+        if let goal = Self.intValue(patch["dailyXpGoal"]), [50, 100, 150].contains(goal) {
+            progress.dailyXpGoal = goal
+        }
+        if let dailyXpDate = patch["dailyXpDate"] as? String {
+            let trimmed = dailyXpDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                progress.dailyXpDate = ""
+            } else {
+                let valid = Self.sanitizeDateKey(trimmed)
+                if !valid.isEmpty {
+                    progress.dailyXpDate = valid
+                }
+            }
+        }
+        if let rawStages = patch["completedStages"] as? [String: Any] {
+            for (rawKey, rawVal) in rawStages {
+                guard let dict = rawVal as? [String: Any] else { continue }
+                let candidateId = ((dict["stageId"] as? String) ?? rawKey)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !candidateId.isEmpty else { continue }
+                let stars = min(3, max(1, Self.intValue(dict["stars"]) ?? 1))
+                let bestAccuracy = min(100, max(0, Self.intValue(dict["bestAccuracy"]) ?? 0))
+                let attempts = max(1, Self.intValue(dict["attempts"]) ?? 1)
+                let bestXp = max(0, Self.intValue(dict["bestXp"]) ?? 0)
+                let rawCompletedAt = (dict["completedAt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let completedAt = (rawCompletedAt?.isEmpty == false) ? rawCompletedAt! : Self.isoNow()
+
+                let incoming = StageProgressRecordDTO(
+                    stageId: candidateId,
+                    stars: stars,
+                    bestAccuracy: bestAccuracy,
+                    attempts: attempts,
+                    bestXp: bestXp,
+                    completedAt: completedAt
+                )
+                if let prev = progress.completedStages[candidateId] {
+                    let chosenCompletedAt = incoming.completedAt >= prev.completedAt ? incoming.completedAt : prev.completedAt
+                    progress.completedStages[candidateId] = StageProgressRecordDTO(
+                        stageId: candidateId,
+                        stars: max(prev.stars, incoming.stars),
+                        bestAccuracy: max(prev.bestAccuracy, incoming.bestAccuracy),
+                        attempts: max(prev.attempts, incoming.attempts),
+                        bestXp: max(prev.bestXp, incoming.bestXp),
+                        completedAt: chosenCompletedAt
+                    )
+                } else {
+                    progress.completedStages[candidateId] = incoming
+                }
+            }
         }
         if let quizzes = Self.intValue(patch["quizzesCompleted"]) {
             progress.quizzesCompleted = max(0, quizzes)
@@ -491,8 +969,12 @@ final class SQLiteDatabase {
     private func computeAchievements(for progress: PersistedProgressDTO) -> [String] {
         var unlocked: [String] = []
         let completedSet = Set(progress.completedLessonIds)
+        let completedStagesCount = progress.completedStages.count
 
-        if !completedSet.isEmpty || !progress.labRuns.isEmpty || !progress.passedCheckpointIds.isEmpty {
+        if !completedSet.isEmpty
+            || !progress.labRuns.isEmpty
+            || !progress.passedCheckpointIds.isEmpty
+            || completedStagesCount >= 1 {
             unlocked.append("first-spark")
         }
         if completedSet.count >= 4 || Set(["lesson-1", "lesson-2", "lesson-3"]).isSubset(of: completedSet) {
@@ -515,38 +997,136 @@ final class SQLiteDatabase {
         if hasIotLesson || hasIotLab || completedSet.count >= 9 {
             unlocked.append("iot-explorer")
         }
-        if progress.streakDays >= 7 {
+        if max(progress.streakDays, progress.longestStreak) >= 7 {
             unlocked.append("streak-7")
+        }
+        if completedStagesCount >= 6 {
+            unlocked.append("stage-champion")
+        }
+        if progress.xp >= 500 {
+            unlocked.append("xp-500")
         }
 
         return unlocked
     }
 
-    private static func computeNextStreakDays(current: PersistedProgressDTO, attemptIso: String) -> Int {
-        if current.streakDays <= 0 {
-            return 1
+    // MARK: - Calendar Streak & XP Engine
+
+    private static func localTodayDateKey(date: Date = Date()) -> String {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let y = comps.year ?? 2026
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    private static func parseDateKeyToUtcDate(_ raw: String?) -> Date? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              trimmed.count == 10 else {
+            return nil
         }
-        guard let prev = current.quizHistory.first else {
-            return current.streakDays
+        let parts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]),
+              (1...12).contains(month),
+              (1...31).contains(day) else {
+            return nil
         }
-        let prevDayStr = String(prev.createdAt.prefix(10))
-        let nextDayStr = String(attemptIso.prefix(10))
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.timeZone = TimeZone(secondsFromGMT: 0)
-        df.dateFormat = "yyyy-MM-dd"
-        guard let prevDate = df.date(from: prevDayStr),
-              let nextDate = df.date(from: nextDayStr) else {
-            return current.streakDays
+        var calendar = Calendar(identifier: .gregorian)
+        guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
+        calendar.timeZone = utc
+        var comps = DateComponents()
+        comps.year = year
+        comps.month = month
+        comps.day = day
+        comps.hour = 0
+        comps.minute = 0
+        comps.second = 0
+        guard let date = calendar.date(from: comps) else {
+            return nil
         }
-        let diffDays = Int(round(nextDate.timeIntervalSince(prevDate) / 86_400.0))
-        if diffDays == 1 {
-            return current.streakDays + 1
+        let verified = calendar.dateComponents([.year, .month, .day], from: date)
+        guard verified.year == year, verified.month == month, verified.day == day else {
+            return nil
         }
-        if diffDays > 1 {
-            return 1
+        return date
+    }
+
+    private static func sanitizeDateKey(_ raw: String?) -> String {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              parseDateKeyToUtcDate(trimmed) != nil else {
+            return ""
         }
-        return current.streakDays
+        return trimmed
+    }
+
+    private static func sanitizeActivityDates(_ dates: [String], extraDateKey: String? = nil) -> [String] {
+        var unique = Set<String>()
+        for raw in dates {
+            let valid = sanitizeDateKey(raw)
+            if !valid.isEmpty {
+                unique.insert(valid)
+            }
+        }
+        if let extra = extraDateKey {
+            let validExtra = sanitizeDateKey(extra)
+            if !validExtra.isEmpty {
+                unique.insert(validExtra)
+            }
+        }
+        let sorted = unique.sorted()
+        if sorted.count > maxActivityDates {
+            return Array(sorted.suffix(maxActivityDates))
+        }
+        return sorted
+    }
+
+    private static func applyXpAndStreakReward(
+        onto progress: inout PersistedProgressDTO,
+        xpDelta: Int,
+        dateKeyInput: String? = nil
+    ) {
+        let safeXpDelta = max(0, xpDelta)
+        let candidateKey = sanitizeDateKey(dateKeyInput)
+        let dateKey = candidateKey.isEmpty ? localTodayDateKey() : candidateKey
+        guard let todayDate = parseDateKeyToUtcDate(dateKey) else { return }
+
+        if let lastDate = parseDateKeyToUtcDate(progress.lastActiveDate) {
+            let diffDays = Int((todayDate.timeIntervalSince(lastDate) / 86_400.0).rounded())
+            if diffDays <= 0 {
+                progress.streakDays = max(progress.streakDays, 1)
+                if diffDays == 0 {
+                    progress.lastActiveDate = dateKey
+                }
+            } else if diffDays == 1 {
+                progress.streakDays = progress.streakDays + 1
+                progress.lastActiveDate = dateKey
+            } else if diffDays == 2 && progress.streakFreezes > 0 {
+                progress.streakFreezes -= 1
+                progress.streakDays = progress.streakDays + 1
+                progress.lastActiveDate = dateKey
+            } else {
+                progress.streakDays = 1
+                progress.lastActiveDate = dateKey
+            }
+        } else {
+            progress.streakDays = 1
+            progress.lastActiveDate = dateKey
+        }
+
+        progress.longestStreak = max(progress.longestStreak, progress.streakDays)
+        progress.activityDates = sanitizeActivityDates(progress.activityDates, extraDateKey: dateKey)
+
+        progress.xp = max(0, progress.xp) + safeXpDelta
+        if progress.dailyXpDate.isEmpty || dateKey > progress.dailyXpDate {
+            progress.dailyXp = safeXpDelta
+            progress.dailyXpDate = dateKey
+        } else if dateKey == progress.dailyXpDate {
+            progress.dailyXp = max(0, progress.dailyXp) + safeXpDelta
+        }
     }
 
     // MARK: - Chat History Persistence
@@ -624,7 +1204,7 @@ final class SQLiteDatabase {
         sqlite3_step(stmt)
     }
 
-    // MARK: - AI Handlers (Gemini REST + Offline Vietnamese Fallbacks)
+    // MARK: - AI Handlers (Gemini REST + Built-in Mèo AI Nội bộ)
 
     private func handleAIChat(
         sessionId: String,
@@ -644,8 +1224,8 @@ final class SQLiteDatabase {
         let route = (body["route"] as? String) ?? "roadmap"
         let lessonTitle = body["lessonTitle"] as? String
         let selectedPin = body["selectedPin"] as? String
-        let apiKeyOverride = Self.sanitizeApiKey(body["apiKey"] as? String)
-        let modelOverride = (body["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiKeyOverride = body["apiKey"] as? String
+        let modelOverride = body["model"] as? String
         let incomingHistory = body["history"] as? [[String: Any]]
 
         dbQueue.async {
@@ -661,11 +1241,8 @@ final class SQLiteDatabase {
             self.appendChatMessage(sessionId: sessionId, message: userMsg)
             let history = self.loadChatMessages(sessionId: sessionId)
 
-            let savedKey = Self.sanitizeApiKey(progress.settings.customGeminiKey)
-            let effectiveKey = !apiKeyOverride.isEmpty ? apiKeyOverride : savedKey
-            let effectiveModel = (modelOverride?.isEmpty == false)
-                ? modelOverride!
-                : (progress.settings.geminiModel.isEmpty ? "gemini-2.5-flash" : progress.settings.geminiModel)
+            let effectiveKey = Self.resolveEffectiveApiKey(overrideKey: apiKeyOverride, settings: progress.settings)
+            let effectiveModel = Self.resolveEffectiveModel(overrideModel: modelOverride, settings: progress.settings)
 
             let finishWithReply: (String, String) -> Void = { replyText, mode in
                 self.dbQueue.async {
@@ -683,7 +1260,7 @@ final class SQLiteDatabase {
             }
 
             if effectiveKey.isEmpty {
-                let offlineReply = Self.offlineCatReply(
+                let offlineReply = Self.offlineChatReply(
                     query: query,
                     route: route,
                     lessonTitle: lessonTitle,
@@ -748,7 +1325,7 @@ final class SQLiteDatabase {
                 if let text = text, !text.isEmpty {
                     finishWithReply(text, "gemini")
                 } else {
-                    let fallback = Self.offlineCatReply(
+                    let fallback = Self.offlineChatReply(
                         query: query,
                         route: route,
                         lessonTitle: lessonTitle,
@@ -767,16 +1344,13 @@ final class SQLiteDatabase {
     ) {
         let topic = (body["topic"] as? String) ?? "GPIO & Điện áp"
         let count = min(max(Self.intValue(body["count"]) ?? 3, 1), 10)
-        let apiKeyOverride = Self.sanitizeApiKey(body["apiKey"] as? String)
-        let modelOverride = (body["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiKeyOverride = body["apiKey"] as? String
+        let modelOverride = body["model"] as? String
 
         dbQueue.async {
             let progress = self.loadOrCreateProgress(sessionId: sessionId)
-            let savedKey = Self.sanitizeApiKey(progress.settings.customGeminiKey)
-            let effectiveKey = !apiKeyOverride.isEmpty ? apiKeyOverride : savedKey
-            let effectiveModel = (modelOverride?.isEmpty == false)
-                ? modelOverride!
-                : (progress.settings.geminiModel.isEmpty ? "gemini-2.5-flash" : progress.settings.geminiModel)
+            let effectiveKey = Self.resolveEffectiveApiKey(overrideKey: apiKeyOverride, settings: progress.settings)
+            let effectiveModel = Self.resolveEffectiveModel(overrideModel: modelOverride, settings: progress.settings)
 
             if effectiveKey.isEmpty {
                 let fallback = Self.offlineQuizQuestions(topic: topic, count: count)
@@ -817,8 +1391,8 @@ final class SQLiteDatabase {
     ) {
         let code = (body["code"] as? String) ?? ""
         let question = (body["question"] as? String) ?? "Giải thích đoạn code ESP32 này và lưu ý phần cứng."
-        let apiKeyOverride = Self.sanitizeApiKey(body["apiKey"] as? String)
-        let modelOverride = (body["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiKeyOverride = body["apiKey"] as? String
+        let modelOverride = body["model"] as? String
 
         guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             completion(.error("Thiếu mã nguồn cần giải thích.", statusCode: 400))
@@ -827,11 +1401,8 @@ final class SQLiteDatabase {
 
         dbQueue.async {
             let progress = self.loadOrCreateProgress(sessionId: sessionId)
-            let savedKey = Self.sanitizeApiKey(progress.settings.customGeminiKey)
-            let effectiveKey = !apiKeyOverride.isEmpty ? apiKeyOverride : savedKey
-            let effectiveModel = (modelOverride?.isEmpty == false)
-                ? modelOverride!
-                : (progress.settings.geminiModel.isEmpty ? "gemini-2.5-flash" : progress.settings.geminiModel)
+            let effectiveKey = Self.resolveEffectiveApiKey(overrideKey: apiKeyOverride, settings: progress.settings)
+            let effectiveModel = Self.resolveEffectiveModel(overrideModel: modelOverride, settings: progress.settings)
 
             if effectiveKey.isEmpty {
                 let offlineExplanation = Self.offlineExplainCode(code: code, question: question)
@@ -930,9 +1501,81 @@ final class SQLiteDatabase {
         }.resume()
     }
 
-    // MARK: - Offline Deterministic Knowledge Fallbacks
+    // MARK: - Built-in Mèo AI Nội bộ Knowledge Engine
 
-    private static func offlineCatReply(
+    private static func extractGpioNumber(from text: String) -> Int? {
+        guard let regex = try? NSRegularExpression(
+            pattern: "\\bgpio\\s*([0-9]{1,2})\\b",
+            options: [.caseInsensitive]
+        ) else {
+            return nil
+        }
+        let nsText = text as NSString
+        let range = NSRange(location: 0, length: nsText.length)
+        guard let match = regex.firstMatch(in: text, options: [], range: range),
+              match.numberOfRanges >= 2 else {
+            return nil
+        }
+        let numRange = match.range(at: 1)
+        guard numRange.location != NSNotFound else { return nil }
+        return Int(nsText.substring(with: numRange))
+    }
+
+    private static func pinDetailReply(for gpio: Int) -> String {
+        switch gpio {
+        case 0:
+            return "Meow! **GPIO0** (Strapping / BOOT · ADC2_CH1 · Touch1): Nối nút BOOT trên bo mạch. Nếu bị kéo LOW khi cấp nguồn, ESP32 vào chế độ nạp firmware (Download Mode) thay vì chạy chương trình. Hạn chế gắn mạch ngoài kéo LOW lúc boot."
+        case 1:
+            return "Meow! **GPIO1 (TX0 / UART0)**: Dùng truyền log ra Serial Monitor và nạp code qua USB. Tránh dùng làm GPIO thường nếu bạn vẫn cần `Serial.begin(115200)` để debug."
+        case 2:
+            return "Meow! **GPIO2** (LED tích hợp · Strapping · ADC2_CH2 · Touch2): Rất tiện để nháy đèn test (`pinMode(2, OUTPUT)`), nhưng khi nạp firmware cần để thả nổi hoặc mức LOW để không gây lỗi nạp."
+        case 3:
+            return "Meow! **GPIO3 (RX0 / UART0)**: Nhận dữ liệu nạp code và Serial Monitor từ máy tính. Khi cần giao tiếp UART với module ngoài (GPS, SIM, DFPlayer), hãy ưu tiên **UART2 (GPIO16/17)**."
+        case 4:
+            return "Meow! **GPIO4** (An toàn · PWM · Touch0 · ADC2_CH0): Rất phù hợp cho **DHT22 DATA**, LED, nút nhấn hoặc PWM. Lưu ý ADC2 không đọc được analog khi bật Wi-Fi (khi đó hãy chọn ADC1 GPIO32–39)."
+        case 5:
+            return "Meow! **GPIO5** (VSPI CS · Strapping · PWM): Chân Chip Select mặc định của bus VSPI (`SCK=18, MISO=19, MOSI=23, CS=5`). Có xuất xung ngắn khi khởi động nên cân nhắc nếu nối relay."
+        case 6...11:
+            return "Meow! ⚠️ **TUYỆT ĐỐI TRÁNH GPIO\(gpio)** (nhóm **GPIO6–GPIO11**: CLK, SD0, SD1, SD2, SD3, CMD)! Nhóm chân này nối trực tiếp tới chip bộ nhớ **SPI Flash nội** của ESP32. Đấu dây vào sẽ làm treo chip hoặc reset liên tục!"
+        case 12:
+            return "Meow! ⚠️ **GPIO12 (Strapping MTDI · HSPI MISO · Touch5)**: Quyết định điện áp nguồn bộ nhớ Flash (3.3V khi LOW, 1.8V khi HIGH). Nếu mạch ngoài kéo **GPIO12 lên HIGH lúc boot**, ESP32 sẽ lỗi khởi động! Hãy chuyển cảm biến sang GPIO4, 13, 18, 27 hoặc 32–33."
+        case 13:
+            return "Meow! **GPIO13** (An toàn · PWM · HSPI MOSI · Touch4 · ADC2_CH4): Hoạt động ổn định cho LED PWM (`ledcAttach`), nút nhấn, hoặc tín hiệu điều khiển Servo SG90 (50 Hz)."
+        case 14:
+            return "Meow! **GPIO14** (HSPI SCK · PWM · Touch6 · ADC2_CH6): Dùng tốt cho I/O số và PWM. Chỉ lưu ý chân này có thể nháy xung ngắn lúc cấp nguồn."
+        case 15:
+            return "Meow! **GPIO15** (Strapping MTDO · HSPI CS · Touch3 · ADC2_CH3): Xuất xung nhẹ lúc boot; nếu bị kéo LOW khi khởi động sẽ tắt thông báo boot của ROM."
+        case 16:
+            return "Meow! **GPIO16 (RX2 / UART2)**: Chân nhận dữ liệu UART2 cực kỳ an toàn (`Serial2.begin(9600, SERIAL_8N1, 16, 17)`), không đụng UART0 nạp USB. Cũng hỗ trợ PWM và I/O số 3.3V tốt."
+        case 17:
+            return "Meow! **GPIO17 (TX2 / UART2)**: Chân phát dữ liệu UART2 đi cặp với GPIO16 (`RX2`). Nhớ đấu chéo `TX2 (GPIO17) → RX module` và `RX2 (GPIO16) ← TX module` ở mức 3.3V!"
+        case 18:
+            return "Meow! **GPIO18 (VSPI SCK)**: Chân xung nhịp mặc định của bus **VSPI** (`SCK=18, MISO=19, MOSI=23, CS=5`). Rất an toàn cho cả SPI, PWM lẫn GPIO số 3.3V."
+        case 19:
+            return "Meow! **GPIO19 (VSPI MISO)**: Chân nhận dữ liệu mặc định của bus **VSPI**, an toàn hoàn toàn cho mọi ứng dụng I/O số và PWM 3.3V."
+        case 21:
+            return "Meow! **GPIO21 (I2C SDA mặc định)**: Dùng cho đường dữ liệu I2C với `Wire.begin(21, 22)` (ví dụ OLED SSD1306 địa chỉ `0x3C`, BME280, MPU6050). An toàn và hỗ trợ tốt cho cả GPIO/PWM."
+        case 22:
+            return "Meow! **GPIO22 (I2C SCL mặc định)**: Đường xung nhịp I2C đi cặp với `GPIO21 (SDA)` trong `Wire.begin(21, 22)`. Luôn dùng nguồn 3.3V cho module I2C."
+        case 23:
+            return "Meow! **GPIO23 (VSPI MOSI)**: Chân xuất dữ liệu mặc định của bus **VSPI** (`SPI.begin(18, 19, 23, 5)`). Rất an toàn cho LED, PWM và giao tiếp thẻ SD / màn hình TFT."
+        case 25:
+            return "Meow! **GPIO25 (DAC1 8-bit thật · ADC2_CH8)**: Một trong 2 chân duy nhất trên ESP32 xuất điện áp analog thật 0–3.3V bằng `dacWrite(25, value)` (0–255), không cần lọc RC như PWM!"
+        case 26:
+            return "Meow! **GPIO26 (DAC2 8-bit thật · ADC2_CH9)**: Kênh DAC thật thứ 2 của ESP32 (`dacWrite(26, value)` xuất 0–3.3V) và cũng chạy tốt ở chế độ GPIO số / PWM 3.3V."
+        case 27:
+            return "Meow! **GPIO27** (An toàn · PWM · Touch7 · ADC2_CH7): Chân đa năng sạch, ít tác dụng phụ lúc boot — rất tốt cho PWM LED, Servo SG90 (50 Hz), nút nhấn hoặc cảm ứng điện dung."
+        case 32, 33:
+            return "Meow! **GPIO\(gpio) (ADC1 · PWM · Touch)**: Thuộc nhóm vàng **ADC1 (GPIO32–39)** nên đọc `analogRead(\(gpio))` (0–4095) cực ổn định ngay cả khi bật Wi-Fi, đồng thời hỗ trợ cả OUTPUT, PWM và `INPUT_PULLUP`!"
+        case 34, 35, 36, 39:
+            let alias = gpio == 36 ? " (VP / ADC1_CH0)" : (gpio == 39 ? " (VN / ADC1_CH3)" : " (ADC1)")
+            return "Meow! **GPIO\(gpio)\(alias)** là chân **Input-Only thuộc ADC1**:\n• Rất lý tưởng để đọc cảm biến analog (`analogRead(\(gpio))`, 0–4095) ngay cả khi bật Wi-Fi.\n• ⚠️ KHÔNG thể xuất `OUTPUT`/PWM và **KHÔNG có trở kéo nội** `INPUT_PULLUP`/`INPUT_PULLDOWN` (nếu nối nút nhấn cần gắn điện trở kéo 10kΩ ngoài)."
+        default:
+            return "Meow! Trên bo mạch **ESP32-DevKitC V1 (38 chân)** không đưa chân **GPIO\(gpio)** ra hàng chân cắm ngoài. Các chân an toàn khuyên dùng là **GPIO4, 13, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33** (và **GPIO34, 35, 36, 39** cho Input-Only/ADC1)."
+        }
+    }
+
+    private static func offlineChatReply(
         query: String,
         route: String,
         lessonTitle: String?,
@@ -940,57 +1583,110 @@ final class SQLiteDatabase {
     ) -> String {
         let q = query.lowercased()
 
-        if q.contains("flash") || q.contains("gpio6") || q.contains("gpio7") || q.contains("gpio8")
-            || q.contains("gpio9") || q.contains("gpio10") || q.contains("gpio11") {
-            return "Meow! Tuyệt đối TRÁNH dùng GPIO6–GPIO11 (CLK, SD0, SD1, SD2, SD3, CMD) vì chúng nối trực tiếp vào chip SPI Flash nội. Đụng vào sẽ làm ESP32 treo hoặc reset liên tục!"
-        }
-        if q.contains("adc") || q.contains("analog") || q.contains("biến trở") {
-            return "Meow! Hãy luôn chọn ADC1 (GPIO32–GPIO39) cho cảm biến analog vì ADC2 bị xung đột khi ESP32 bật Wi-Fi. Giá trị đọc 12-bit nằm trong khoảng 0–4095 tương ứng 0–3.3V."
-        }
-        if q.contains("dac") || q.contains("gpio25") || q.contains("gpio26") {
-            return "Meow! ESP32 có 2 kênh DAC thật 8-bit nằm ở GPIO25 và GPIO26, xuất điện áp tương tự 0–3.3V bằng hàm dacWrite(pin, value)."
-        }
-        if q.contains("touch") || q.contains("cảm ứng") {
-            return "Meow! ESP32 hỗ trợ 10 chân cảm ứng điện dung (như GPIO4, GPIO13, GPIO14, GPIO15, GPIO27, GPIO32, GPIO33) đọc bằng touchRead(pin)."
-        }
-        if q.contains("strapping") || q.contains("boot") || q.contains("gpio12") || q.contains("gpio0") || q.contains("gpio15") {
-            return "Meow! Các Strapping pin gồm GPIO0, GPIO2, GPIO5, GPIO12, GPIO15 quyết định chế độ boot và điện áp Flash lúc cấp nguồn. Đặc biệt GPIO12 không được bị kéo HIGH khi khởi động!"
-        }
-        if q.contains("pwm") || q.contains("ledc") || q.contains("servo") {
-            return "Meow! Trên ESP32 Core 3.x, dùng ledcAttach(pin, freq, resolution) ở setup() và ledcWrite(pin, duty) trong loop(). Đèn LED thường chạy 5000 Hz (8-bit), còn Servo SG90 cần đúng 50 Hz (chu kỳ 20 ms)."
-        }
-        if q.contains("i2c") || q.contains("oled") || q.contains("21") || q.contains("22") || q.contains("0x3c") {
-            return "Meow! Bus I2C mặc định dùng GPIO21 (SDA) và GPIO22 (SCL) với Wire.begin(21, 22). OLED SSD1306 thường dùng địa chỉ 0x3C và nguồn 3.3V."
-        }
-        if q.contains("spi") || q.contains("vspi") {
-            return "Meow! Bus VSPI mặc định trên ESP32 gồm SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 và CS=GPIO5."
-        }
-        if q.contains("uart") || q.contains("serial2") || q.contains("16") || q.contains("17") {
-            return "Meow! Hãy dùng UART2 (RX2=GPIO16, TX2=GPIO17) với Serial2.begin(9600, SERIAL_8N1, 16, 17) để tránh đụng UART0 (GPIO1/3) đang nạp code và in Serial Monitor."
-        }
-        if q.contains("dht") || q.contains("nhiệt") || q.contains("độ ẩm") {
-            return "Meow! Nối chân DATA của DHT22 vào GPIO4, cấp nguồn 3.3V và gắn thêm trở kéo lên 10kΩ lên 3.3V nếu dùng cảm biến 4 chân trần. Nhớ đọc cách nhau tối thiểu 2000 ms."
-        }
-        if q.contains("34") || q.contains("35") || q.contains("36") || q.contains("39") || q.contains("pullup") {
-            return "Meow! GPIO34, GPIO35, GPIO36 (VP) và GPIO39 (VN) là nhóm Input-only: không xuất được OUTPUT và không có trở kéo nội INPUT_PULLUP/INPUT_PULLDOWN."
-        }
-        if q.contains("wifi") || q.contains("mqtt") || q.contains("webserver") {
-            return "Meow! ESP32 chỉ hỗ trợ Wi-Fi 2.4 GHz (không bắt sóng 5 GHz). Cấp nguồn USB ổn định ≥ 500mA để tránh brownout khi phát Wi-Fi và gọi client.loop() thường xuyên khi dùng MQTT."
-        }
-        if q.contains("3.3") || q.contains("5v") || q.contains("cháy") || q.contains("điện trở") {
-            return "Meow! Toàn bộ GPIO của ESP32 chạy ở mức logic 3.3V. Tuyệt đối không cấp 5V trực tiếp vào chân tín hiệu; hãy dùng mạch chia áp hoặc module chuyển mức 5V↔3.3V."
+        // 1. High-priority troubleshooting & multi-concept queries
+        if q.contains("brownout") || q.contains("sụt áp") || q.contains("reset liên tục") || q.contains("tự khởi động lại") {
+            return "Meow! Lỗi **`Brownout detector was triggered`** xảy ra khi điện áp cấp cho ESP32 tụt xuống dưới ~2.43V (thường lúc phát Wi-Fi hoặc quay Servo):\n• Đổi cáp USB truyền dữ liệu ngắn, lõi dày và cổng nguồn ≥ 500mA–1A.\n• Không cấp nguồn Servo/Relay 5V từ chân `3V3` của ESP32 — hãy dùng nguồn 5V ngoài và **nối chung GND**.\n• Có thể gắn thêm tụ hóa `100µF–470µF` song song giữa `5V/3V3` và `GND` để chống sụt áp tức thời."
         }
 
+        if q.contains("ledcsetup") || q.contains("ledcattachpin") || q.contains("core 3") || q.contains("core 2") {
+            return "Meow! Từ **ESP32 Arduino Core 3.x**, API PWM LEDC đã được đơn giản hóa:\n• Bỏ cặp hàm cũ `ledcSetup(ch, freq, res)` + `ledcAttachPin(pin, ch)`.\n• Thay bằng **1 dòng duy nhất** trong `setup()`: `ledcAttach(pin, freq, resolution);` (ví dụ `ledcAttach(2, 5000, 8);`).\n• Trong `loop()`, ghi trực tiếp theo số chân: `ledcWrite(pin, duty);` (0–255 với 8-bit)!"
+        }
+
+        if (q.contains("adc1") && q.contains("adc2")) || (q.contains("adc") && q.contains("wifi")) || (q.contains("adc") && q.contains("wi-fi")) {
+            return "Meow! Sự khác biệt sống còn giữa **ADC1** và **ADC2** trên ESP32:\n• **ADC1 (GPIO32–GPIO39)**: Độc lập hoàn toàn — đọc `analogRead()` (12-bit: `0–4095` ↔ `0–3.3V`) ổn định 100% ngay cả khi đang bật Wi-Fi!\n• **ADC2 (GPIO0, 2, 4, 12–15, 25–27)**: Dùng chung phần cứng với khối RF Wi-Fi nên sẽ báo lỗi / treo đọc khi `WiFi.begin()` hoạt động.\n👉 Mẹo: Luôn ưu tiên **GPIO32, 33, 34, 35, 36, 39** cho cảm biến analog!"
+        }
+
+        if q.contains("duolingo") || q.contains("streak") || q.contains("chuỗi") || q.contains("khiên") || q.contains("freeze")
+            || q.contains("exp") || q.contains("cấp độ") || q.contains("level") || q.contains("màn") || q.contains("tim") {
+            return "Meow! Bí kíp leo hạng trong **Đấu trường Luyện tập 12 màn** ESP32 Lab:\n• **12 màn / 4 Chặng** (Màn 3, 6, 9, 12 là Boss Chặng): Luyện 5 dạng bài *Trắc nghiệm, Lắp ghép code, Nối cặp, Đúng/Sai, Chọn chân GPIO* để nhận 1–3 sao và thưởng **Combo x2/x3**.\n• **EXP & 10 Cấp độ**: Mọi màn chơi, bài học (+25 EXP), Checkpoint (+10 EXP), Quiz (+5 EXP/câu đúng + 10 EXP hoàn hảo) và chạy Lab (+10 EXP) đều tích lũy EXP thăng hạng từ *Lv.1 Tân binh 3.3V* → *Lv.10 Kiến trúc sư Silicon*.\n• **Chuỗi Streak & Khiên đóng băng**: Hoạt động mỗi ngày để nối dài chuỗi lửa; **Khiên Streak Freeze** (đổi bằng `100 EXP`, tối đa 5 khiên) sẽ tự động giữ nguyên chuỗi nếu bạn lỡ bận nghỉ 1 ngày!"
+        }
+
+        // 2. Explicit GPIO<N> pin lookup
+        if let gpio = extractGpioNumber(from: q) {
+            return pinDetailReply(for: gpio)
+        }
+
+        // 3. Power & control pin lookup
+        if q.contains("3v3") || q.contains("chân 3.3") {
+            return "Meow! Chân **3V3** xuất nguồn ổn áp 3.3V từ IC AMS1117 trên bo mạch (tối đa ~500mA tính cả ESP32). Dùng để cấp nguồn cho DHT22, OLED SSD1306, BME280; không nối 5V vào đây và không kéo tải nặng như Servo/Relay."
+        }
+        if q.contains("vin") {
+            return "Meow! Chân **VIN (5V)** nhận nguồn 5V ngoài (qua mạch ổn áp AMS1117 hạ xuống 3.3V cho chip ESP32) hoặc xuất ra ~5V khi cắm cổng USB. Tuyệt đối không nối VIN vào bất kỳ chân GPIO 3.3V nào!"
+        }
+        if q.contains("chân en") || q.contains("nút en") || q.contains("chip_pu") || q.contains("reset cứng") {
+            return "Meow! Chân **EN (CHIP_PU)** là chân bật/reset phần cứng mức 3.3V (Active HIGH). Nhấn nút EN kéo xuống GND sẽ khởi động lại ESP32; không dùng chân này làm GPIO thông thường."
+        }
+        if q.contains("gnd") || q.contains("nối mass") {
+            return "Meow! **GND (0V)** là cực âm tham chiếu chung. Khi dùng nguồn ngoài (ví dụ nguồn 5V riêng cho Servo SG90 hoặc module UART), luôn phải **nối chung GND** giữa nguồn ngoài và ESP32 để tín hiệu logic tham chiếu đúng mức!"
+        }
+
+        // 4. Core ESP32 technical topics
+        if q.contains("flash") {
+            return "Meow! Tuyệt đối TRÁNH dùng **GPIO6–GPIO11** (`CLK, SD0, SD1, SD2, SD3, CMD`) vì chúng nối trực tiếp vào chip **SPI Flash nội** của ESP-WROOM-32. Đấu dây vào sẽ làm ESP32 treo hoặc reset vòng lặp!"
+        }
+        if q.contains("strapping") || q.contains("lỗi boot") || q.contains("failed to connect") || q.contains("nạp code") || q.contains("boot") {
+            return "Meow! Nhóm **Strapping pins** gồm `GPIO0, GPIO2, GPIO5, GPIO12, GPIO15` quy định chế độ boot và điện áp Flash lúc cấp nguồn:\n• **GPIO12**: Không được bị kéo HIGH lúc boot (nếu không chip chọn Flash 1.8V gây lỗi khởi động).\n• **GPIO0**: Kéo LOW để vào chế độ nạp firmware — nếu IDE báo `Connecting...` mãi không nạp được, hãy nhấn giữ nút **BOOT** cho tới khi bắt đầu nạp!"
+        }
+        if q.contains("dht") || q.contains("nhiệt") || q.contains("độ ẩm") || q.contains("nan") {
+            return "Meow! Đấu dây **DHT22** chuẩn cho ESP32:\n• `VCC → 3V3`, `GND → GND`, `DATA → GPIO4`.\n• Nếu dùng cảm biến 4 chân trần (chưa có bo mạch phụ), nhớ gắn **điện trở kéo lên 10kΩ** giữa `DATA` và `3V3`.\n• Nếu đọc ra `NaN`: kiểm tra chu kỳ đọc tối thiểu `delay(2000)` (≥ 2 giây), chọn đúng loại `DHT22` trong code và kiểm tra `if (isnan(t) || isnan(h))`."
+        }
+        if q.contains("servo") || q.contains("sg90") {
+            return "Meow! Điều khiển **Servo SG90** chuẩn trên ESP32:\n• Xung PWM chuẩn **50 Hz** (chu kỳ `20 ms`), độ rộng xung `0.5 ms` (0°) đến `2.4 ms` (180°).\n• Chân tín hiệu (cam/vàng) nối chân PWM an toàn như **GPIO13 / GPIO18 / GPIO27** (3.3V kích được).\n• Cấp nguồn **5V riêng** cho Servo (không kéo từ `3V3`) và nhớ **nối chung GND** với ESP32 để tránh Brownout!"
+        }
+        if q.contains("pwm") || q.contains("ledc") || q.contains("dimmer") || q.contains("độ sáng") {
+            return "Meow! Trên **ESP32 Arduino Core 3.x**, tạo xung PWM bằng bộ **LEDC** phần cứng:\n```cpp\nledcAttach(2, 5000, 8); // pin=GPIO2, 5000Hz, 8-bit (0..255)\nledcWrite(2, 128);       // Duty cycle 50%\n```\nĐèn LED chạy mượt ở `5000 Hz` (8-bit), còn Servo SG90 cần đúng `50 Hz`."
+        }
+        if q.contains("adc") || q.contains("analog") || q.contains("biến trở") || q.contains("potentiometer") {
+            return "Meow! Bộ **ADC 12-bit** của ESP32 đọc giá trị `0–4095` tương ứng `0–3.3V` (`float volt = analogRead(34) * 3.3 / 4095.0;`).\n• Luôn ưu tiên **ADC1 (GPIO32–GPIO39)** vì **ADC2** bị xung đột khi ESP32 bật Wi-Fi!\n• Không đưa điện áp > 3.3V vào chân ADC để bảo vệ chip."
+        }
+        if q.contains("dac") {
+            return "Meow! ESP32 có **2 kênh DAC thật 8-bit** nằm cố định tại **GPIO25 (DAC1)** và **GPIO26 (DAC2)**. Dùng `dacWrite(25, value)` (`0–255`) để xuất trực tiếp điện áp tương tự mượt `0–3.3V`."
+        }
+        if q.contains("touch") || q.contains("cảm ứng") {
+            return "Meow! ESP32 tích hợp **10 chân cảm ứng điện dung** phần cứng (như `GPIO4, 13, 14, 15, 27, 32, 33`). Chỉ cần gọi `int val = touchRead(4);` — khi chạm tay, giá trị sẽ giảm mạnh xuống dưới ngưỡng (thường < 30–40)."
+        }
+        if q.contains("i2c") || q.contains("oled") || q.contains("ssd1306") || q.contains("0x3c") || q.contains("sda") || q.contains("scl") {
+            return "Meow! Giao tiếp **I2C & OLED SSD1306** trên ESP32:\n• Chân mặc định: **SDA = GPIO21**, **SCL = GPIO22** (`Wire.begin(21, 22);`).\n• Địa chỉ phổ biến của OLED SSD1306 là **`0x3C`** (một số ít dùng `0x3D`), cấp nguồn **`3V3`**.\n• Nếu màn hình đen: kiểm tra có bị ngược dây SDA/SCL không và chạy I2C Scanner để xác nhận địa chỉ."
+        }
+        if q.contains("spi") || q.contains("vspi") || q.contains("hspi") || q.contains("miso") || q.contains("mosi") {
+            return "Meow! Bus **VSPI** mặc định khuyên dùng trên ESP32 gồm:\n• `SCK = GPIO18`, `MISO = GPIO19`, `MOSI = GPIO23`, `CS = GPIO5` (`SPI.begin(18, 19, 23, 5);`).\n(Tránh ưu tiên HSPI nếu không cần thiết vì HSPI dùng GPIO12 là chân Strapping nhạy cảm lúc boot!)"
+        }
+        if q.contains("uart") || q.contains("serial2") || q.contains("baud") || q.contains("gps") {
+            return "Meow! Để kết nối module UART ngoài (GPS, SIM, RFID, DFPlayer), hãy dùng **UART2**:\n• `RX2 = GPIO16`, `TX2 = GPIO17` → `Serial2.begin(9600, SERIAL_8N1, 16, 17);`\n• Luôn đấu chéo `TX ↔ RX`, nối chung GND và giữ mức tín hiệu **3.3V** để không đụng UART0 (`GPIO1/3`) đang dùng nạp code!"
+        }
+        if q.contains("mqtt") || q.contains("broker") || q.contains("1883") || q.contains("pubsub") {
+            return "Meow! Giao thức **MQTT IoT** trên ESP32 (`PubSubClient`):\n• Cổng chuẩn không mã hóa là **`1883`** (TLS là `8883`).\n• Luôn gọi **`client.loop();`** thường xuyên trong `loop()` để duy trì keep-alive và nhận callback `subscribe`.\n• Đảm bảo ESP32 đã kết nối **Wi-Fi 2.4 GHz** (`WiFi.status() == WL_CONNECTED`) trước khi kết nối broker."
+        }
+        if q.contains("wifi") || q.contains("wi-fi") || q.contains("webserver") || q.contains("5ghz") || q.contains("2.4") {
+            return "Meow! Lưu ý vàng khi dùng **Wi-Fi & WebServer** trên ESP32:\n• ESP32 **chỉ hỗ trợ Wi-Fi 2.4 GHz** (802.11 b/g/n), KHÔNG kết nối được sóng 5 GHz.\n• Dùng nguồn USB ổn định ≥ 500mA để tránh Brownout khi phát sóng RF.\n• Khi bật Wi-Fi, chỉ dùng **ADC1 (GPIO32–39)** cho cảm biến analog!"
+        }
+        if q.contains("input-only") || q.contains("pullup") || q.contains("nút nhấn") || q.contains("button") || q.contains("debounce") {
+            return "Meow! Khi đấu **nút nhấn** trên ESP32:\n• Với chân thường (như GPIO4, 13, 18, 27, 32, 33): dùng `pinMode(pin, INPUT_PULLUP);`, đầu còn lại nối `GND` → nhấn nút đọc được mức **`LOW`**, thêm chống dội (debounce ~30–50 ms).\n• ⚠️ **GPIO34, 35, 36 (VP), 39 (VN)** là nhóm **Input-Only** và KHÔNG có trở kéo nội `INPUT_PULLUP` — cần gắn trở ngoài 10kΩ nếu dùng nút nhấn."
+        }
+        if q.contains("3.3") || q.contains("5v") || q.contains("cháy") || q.contains("điện trở") || q.contains("chia áp") || q.contains("led") {
+            return "Meow! Nguyên tắc an toàn điện áp **ESP32 3.3V**:\n• Toàn bộ GPIO chỉ chịu tối đa **3.3V** (dòng khuyến nghị ≤ 12 mA/chân). Tuyệt đối không cấp 5V trực tiếp vào GPIO — hãy dùng mạch chia áp (ví dụ `1kΩ` + `2kΩ`) hoặc module chuyển mức logic 5V↔3.3V.\n• Đấu LED ngoài luôn nối tiếp **điện trở hạn dòng 220Ω–330Ω**!"
+        }
+
+        // 5. Context-aware helpful guidance (never asks for an API key)
         if let pin = selectedPin, !pin.isEmpty {
-            return "Meow! Bạn đang xem chân \(pin). Nhớ kiểm tra mức logic 3.3V và tránh xung đột Strapping/Flash trước khi đấu dây thực tế nhé!"
+            if let pinNum = extractGpioNumber(from: pin.lowercased()) {
+                return pinDetailReply(for: pinNum)
+            }
+            return "Meow! Bạn đang xem chân **\(pin)**. Nhớ kiểm tra mức logic 3.3V, tránh đụng nhóm Flash (`GPIO6–11`) hoặc Strapping (`GPIO12`) lúc khởi động, và bạn có thể hỏi mình chi tiết về cách đấu dây cho chân này nhé!"
         }
         if let lessonTitle = lessonTitle, !lessonTitle.isEmpty {
-            return "Meow! Với bài \"\(lessonTitle)\", bạn hãy thử thay đổi thông số trong bộ mô phỏng và kiểm tra kỹ bảng đấu dây 3.3V – GND nhé!"
+            return "Meow! Với bài **\"\(lessonTitle)\"**, bạn hãy thử thay đổi thông số trong bộ mô phỏng, tích checklist đấu dây 3.3V – GND và vượt qua câu Checkpoint (+10 EXP) nhé! Bạn muốn mình giải thích dòng code hay chân GPIO nào trong bài?"
         }
-        if route == "pinout" {
-            return "Meow! Chạm trực tiếp vào từng chân trên sơ đồ 38 chân ESP32-DevKitC V1 để xem vai trò ADC, PWM, I2C và cảnh báo an toàn."
+        switch route {
+        case "pinout":
+            return "Meow! Chạm trực tiếp vào bất kỳ chân nào trên sơ đồ 38 chân **ESP32-DevKitC V1**, hoặc gõ tên chân (ví dụ: *\"GPIO12\"*, *\"GPIO34\"*, *\"I2C 21/22\"*, *\"ADC1 vs ADC2\"*) để mình tra cứu thông số và cảnh báo an toàn ngay!"
+        case "lab":
+            return "Meow! Trong **Phòng Lab**, bạn có thể nạp mô phỏng để nhận **+10 EXP** và xem log Serial Monitor ảo, hoặc bấm **Giải thích code** để mình phân tích từng khối lệnh Arduino Core 3.x!"
+        case "quiz":
+            return "Meow! Chào mừng đến **Đấu trường Luyện tập 12 màn**! Hoàn thành từng màn để kiếm sao, thưởng Combo EXP và giữ chuỗi Streak hằng ngày. Gặp câu hỏi hóc búa về GPIO, PWM `ledcAttach`, ADC1, I2C, SPI hay MQTT cứ hỏi mình ngay nhé!"
+        default:
+            return "Meow! Mình là **Mèo Kỹ Sư AI** — sẵn sàng giải đáp ngay lập tức về phần cứng & lập trình **ESP32-DevKitC V1**! Bạn hãy thử hỏi về:\n• Tra cứu từng chân (`GPIO12`, `GPIO34`, `GPIO6–11`, `3V3`, `VIN`)\n• `ADC1 vs ADC2`, `PWM Core 3.x ledcAttach`, `I2C 21/22`, `VSPI`, `UART2`\n• Sửa lỗi `Brownout`, `DHT22 NaN`, `OLED 0x3C`, `Servo SG90`, `MQTT`, hoặc mẹo tăng EXP & giữ Streak!"
         }
-        return "Meow! Mình đang chạy chế độ ngoại tuyến (SQLite cục bộ). Bạn có thể hỏi về GPIO 3.3V, ADC1 vs ADC2, LEDC PWM, I2C, SPI, UART2, DHT22, Strapping pin hoặc nhập Gemini API Key trong Hồ sơ để bật AI trực tuyến!"
     }
 
     private static func offlineQuizQuestions(topic: String, count: Int) -> [QuizQuestionDTO] {
@@ -1104,33 +1800,51 @@ final class SQLiteDatabase {
         var insights: [String] = []
         let lower = code.lowercased()
 
+        if lower.contains("ledcsetup") || lower.contains("ledcattachpin") {
+            insights.append("• **Chuyển đổi Core 3.x**: `ledcSetup()` / `ledcAttachPin()` là cú pháp cũ (Core 2.x). Trên ESP32 Core 3.x, hãy thay bằng `ledcAttach(pin, freq, resolution)` và `ledcWrite(pin, duty)`.")
+        }
         if lower.contains("ledcattach") || lower.contains("ledcwrite") {
             insights.append("• **LEDC PWM (ESP32 Core 3.x)**: Dùng `ledcAttach(pin, freq, resolution)` để gán kênh PWM phần cứng và `ledcWrite(pin, duty)` để điều chỉnh độ rộng xung.")
         }
         if lower.contains("analogread") {
-            insights.append("• **ADC 12-bit**: `analogRead()` trả giá trị 0–4095 (0–3.3V). Hãy đảm bảo dùng chân thuộc **ADC1 (GPIO32–39)** nếu có bật Wi-Fi.")
+            insights.append("• **ADC 12-bit**: `analogRead()` trả giá trị `0–4095` (`0–3.3V`). Hãy ưu tiên chân thuộc **ADC1 (GPIO32–39)** nếu có bật Wi-Fi.")
         }
-        if lower.contains("wire.begin") {
-            insights.append("• **Bus I2C**: `Wire.begin(21, 22)` khởi tạo giao tiếp 2 dây với SDA=GPIO21, SCL=GPIO22 ở mức 3.3V.")
+        if lower.contains("dacwrite") {
+            insights.append("• **DAC 8-bit thật**: `dacWrite()` chỉ hoạt động trên **GPIO25 (DAC1)** và **GPIO26 (DAC2)**, xuất điện áp tương tự `0–3.3V`.")
+        }
+        if lower.contains("touchread") {
+            insights.append("• **Cảm ứng điện dung**: `touchRead()` đọc giá trị điện dung tại các chân Touch (như GPIO4, 13, 27, 32, 33); giá trị giảm khi chạm tay.")
+        }
+        if lower.contains("wire.begin") || lower.contains("ssd1306") {
+            insights.append("• **Bus I2C**: `Wire.begin(21, 22)` khởi tạo giao tiếp 2 dây với `SDA=GPIO21`, `SCL=GPIO22` ở mức **3.3V** (OLED SSD1306 thường dùng địa chỉ `0x3C`).")
+        }
+        if lower.contains("spi.begin") {
+            insights.append("• **Bus VSPI**: Khuyên dùng bộ chân mặc định `SCK=18, MISO=19, MOSI=23, CS=5` ở mức 3.3V.")
+        }
+        if lower.contains("serial2.begin") {
+            insights.append("• **UART2 (Serial2)**: Giao tiếp nối tiếp ngoài qua `RX2=GPIO16`, `TX2=GPIO17` (nhớ đấu chéo TX↔RX) để không đụng cổng nạp USB UART0.")
         }
         if lower.contains("dht") {
-            insights.append("• **Cảm biến DHT22**: Giao thức 1-Wire yêu cầu chu kỳ đọc ≥ 2000 ms và điện trở kéo lên 10kΩ từ DATA lên 3.3V.")
+            insights.append("• **Cảm biến DHT22**: Giao thức 1-Wire yêu cầu chu kỳ đọc ≥ `2000 ms`, nguồn `3.3V` và điện trở kéo lên `10kΩ` từ DATA lên 3.3V.")
+        }
+        if lower.contains("servo") {
+            insights.append("• **Servo SG90**: Hoạt động với xung PWM **50 Hz** (`20 ms`). Nên cấp nguồn 5V riêng cho Servo và nối chung GND với ESP32 để tránh Brownout.")
         }
         if lower.contains("wifi.begin") || lower.contains("pubsubclient") || lower.contains("webserver") {
-            insights.append("• **Kết nối mạng Wi-Fi 2.4 GHz**: Cần nguồn USB đủ dòng (≥ 500mA) để tránh sụt áp khi phát sóng RF.")
+            insights.append("• **Kết nối Wi-Fi 2.4 GHz / MQTT**: Cần nguồn USB đủ dòng (≥ 500mA) tránh sụt áp RF và nhớ gọi `client.loop()` trong `loop()` nếu dùng MQTT.")
         }
         if lower.contains("serial.begin") {
-            insights.append("• **Serial Monitor**: Khởi tạo UART0 ở baudrate (thường 115200 bps) để quan sát log debug.")
+            insights.append("• **Serial Monitor**: Khởi tạo UART0 ở baudrate (thường `115200 bps`) để quan sát log debug.")
         }
         if lower.contains("pinmode") || lower.contains("digitalwrite") || lower.contains("digitalread") {
-            insights.append("• **GPIO số 3.3V**: `pinMode` cấu hình chiều vào/ra; tránh gán `OUTPUT` hoặc `INPUT_PULLUP` cho GPIO34–39 (chỉ nhận ngõ vào).")
+            insights.append("• **GPIO số 3.3V**: `pinMode` cấu hình chiều vào/ra; tránh gán `OUTPUT` hoặc `INPUT_PULLUP` cho **GPIO34–39** (nhóm Input-Only).")
         }
 
         if lower.contains(" 6") || lower.contains(" 7") || lower.contains(" 8") || lower.contains(" 9") || lower.contains(" 10") || lower.contains(" 11") {
-            insights.append("⚠️ **Cảnh báo Flash pin**: Kiểm tra lại nếu code chạm vào GPIO6–GPIO11 vì đây là chân SPI Flash nội.")
+            insights.append("⚠️ **Cảnh báo Flash pin**: Kiểm tra lại nếu code chạm vào **GPIO6–GPIO11** vì đây là chân SPI Flash nội.")
         }
         if lower.contains(" 12") {
-            insights.append("⚠️ **Lưu ý Strapping pin**: GPIO12 không nên bị kéo lên HIGH lúc cấp nguồn để tránh lỗi boot Flash.")
+            insights.append("⚠️ **Lưu ý Strapping pin**: **GPIO12** không nên bị kéo lên HIGH lúc cấp nguồn để tránh lỗi boot Flash 1.8V.")
         }
 
         if insights.isEmpty {
@@ -1138,11 +1852,11 @@ final class SQLiteDatabase {
         }
 
         return """
-        Meow! Phân tích ngoại tuyến cho câu hỏi "\(question)":
+        Meow! Phân tích kỹ thuật từ **Mèo Kỹ Sư AI** cho câu hỏi "\(question)":
 
         \(insights.joined(separator: "\n"))
 
-        💡 Mẹo: Để nhận phân tích AI chuyên sâu hơn từng dòng, bạn có thể nhập **Gemini API Key** trong phần Hồ sơ & Cài đặt!
+        ✅ Kiểm tra an toàn trước khi nạp: Đảm bảo tất cả tín hiệu vào GPIO ở mức **3.3V**, nối chung **GND** và không đụng **GPIO6–11** (SPI Flash).
         """
     }
 
@@ -1172,24 +1886,98 @@ final class SQLiteDatabase {
 
     // MARK: - Helpers
 
+    private static let placeholderApiKeys: Set<String> = [
+        "MY_GEMINI_API_KEY",
+        "YOUR_GEMINI_API_KEY",
+        "GEMINI_API_KEY",
+        "YOUR_API_KEY",
+        "MY_API_KEY",
+        "API_KEY_HERE",
+        "INSERT_API_KEY",
+        "REPLACE_ME",
+        "CHANGE_ME",
+        "PLACEHOLDER",
+        "DUMMY_KEY",
+        "TEST_KEY",
+        "NONE",
+        "NULL",
+        "UNDEFINED"
+    ]
+
     private static func sanitizeApiKey(_ raw: String?) -> String {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              trimmed != "MY_GEMINI_API_KEY" else {
+        guard let rawValue = raw else { return "" }
+        var cleaned = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (cleaned.hasPrefix("\"") && cleaned.hasSuffix("\""))
+            || (cleaned.hasPrefix("'") && cleaned.hasSuffix("'")) {
+            cleaned = String(cleaned.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard cleaned.count >= 16 else { return "" }
+        guard cleaned.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return "" }
+        if cleaned.contains("<") && cleaned.contains(">") {
             return ""
         }
-        return trimmed
+        let upper = cleaned.uppercased()
+        if placeholderApiKeys.contains(upper)
+            || upper.hasPrefix("MY_GEMINI")
+            || upper.hasPrefix("YOUR_GEMINI")
+            || upper.hasPrefix("YOUR_API")
+            || upper.contains("PLACEHOLDER")
+            || upper.contains("REPLACE_WITH") {
+            return ""
+        }
+        return cleaned
     }
 
-    private func buildHealth(settings: UserSettingsDTO) -> ServerHealthDTO {
-        let hasKey = !Self.sanitizeApiKey(settings.customGeminiKey).isEmpty
+    static func bundleGeminiApiKey() -> String {
+        let raw = Bundle.main.object(forInfoDictionaryKey: "ESP32LabGeminiApiKey") as? String
+        return sanitizeApiKey(raw)
+    }
+
+    static func bundleGeminiModel() -> String {
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "ESP32LabGeminiModel") as? String {
+            var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if (cleaned.hasPrefix("\"") && cleaned.hasSuffix("\""))
+                || (cleaned.hasPrefix("'") && cleaned.hasSuffix("'")) {
+                cleaned = String(cleaned.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+        return "gemini-2.5-flash"
+    }
+
+    private static func resolveEffectiveApiKey(overrideKey: String? = nil, settings: UserSettingsDTO) -> String {
+        let fromOverride = sanitizeApiKey(overrideKey)
+        if !fromOverride.isEmpty { return fromOverride }
+        let fromBundle = bundleGeminiApiKey()
+        if !fromBundle.isEmpty { return fromBundle }
+        return sanitizeApiKey(settings.customGeminiKey)
+    }
+
+    private static func resolveEffectiveModel(overrideModel: String? = nil, settings: UserSettingsDTO) -> String {
+        if let cleaned = overrideModel?.trimmingCharacters(in: .whitespacesAndNewlines), !cleaned.isEmpty {
+            return cleaned
+        }
+        let fromSettings = settings.geminiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fromSettings.isEmpty {
+            return fromSettings
+        }
+        return bundleGeminiModel()
+    }
+
+    private func buildHealth(settings: UserSettingsDTO, overrideKey: String? = nil) -> ServerHealthDTO {
+        let hasGeminiKey = !Self.resolveEffectiveApiKey(overrideKey: overrideKey, settings: settings).isEmpty
+        let effectiveModel = Self.resolveEffectiveModel(overrideModel: nil, settings: settings)
         return ServerHealthDTO(
             ok: true,
             dbType: "offline",
             dbConnected: db != nil,
             storage: "sqlite",
-            aiConfigured: hasKey,
-            aiModel: settings.geminiModel.isEmpty ? "gemini-2.5-flash" : settings.geminiModel,
+            aiConfigured: true,
+            aiModel: effectiveModel,
+            aiLabel: hasGeminiKey ? "Gemini AI" : "Mèo AI Nội bộ",
+            aiMode: hasGeminiKey ? "gemini" : "local-ai",
             version: "1.0.0"
         )
     }
@@ -1229,11 +2017,42 @@ final class SQLiteDatabase {
         return json
     }
 
+    private static func isJSONBool(_ raw: Any?) -> Bool {
+        guard let num = raw as? NSNumber else { return false }
+        return type(of: num) == type(of: NSNumber(value: true))
+    }
+
+    private static func numberValue(_ raw: Any?) -> Double? {
+        guard !isJSONBool(raw) else { return nil }
+        if let intVal = raw as? Int { return Double(intVal) }
+        if let doubleVal = raw as? Double, doubleVal.isFinite { return doubleVal }
+        if let num = raw as? NSNumber {
+            let d = num.doubleValue
+            return d.isFinite ? d : nil
+        }
+        if let str = raw as? String,
+           let d = Double(str.trimmingCharacters(in: .whitespacesAndNewlines)),
+           d.isFinite {
+            return d
+        }
+        return nil
+    }
+
+    private static func strictIntValue(_ raw: Any?) -> Int? {
+        guard let d = numberValue(raw),
+              d.rounded() == d,
+              abs(d) <= 1_000_000_000 else { return nil }
+        return Int(d)
+    }
+
     private static func intValue(_ raw: Any?) -> Int? {
+        guard !isJSONBool(raw) else { return nil }
         if let intVal = raw as? Int { return intVal }
-        if let doubleVal = raw as? Double { return Int(doubleVal) }
+        if let doubleVal = raw as? Double, doubleVal.isFinite, abs(doubleVal) <= 1_000_000_000 {
+            return Int(doubleVal.rounded())
+        }
         if let num = raw as? NSNumber { return num.intValue }
-        if let str = raw as? String { return Int(str) }
+        if let str = raw as? String { return Int(str.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return nil
     }
 

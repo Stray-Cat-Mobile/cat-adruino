@@ -47,7 +47,7 @@ jobs:
 
       - name: Build WebBundle (Vite)
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || secrets.VITE_API_BASE_URL || vars.VITE_API_BASE_URL || '' }}
         run: npm run build
 
       - name: Sync WebBundle & Refresh AppIcon
@@ -64,6 +64,28 @@ jobs:
         run: |
           cd ios
           xcodegen generate
+
+      - name: Inject Build-Time Gemini Config into Info.plist (CI Only)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || vars.GEMINI_MODEL || '' }}
+        run: |
+          PLIST="ios/App/Info.plist"
+          GEMINI_KEY_TRIMMED="$(printf '%s' "${GEMINI_API_KEY:-}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ -n "$GEMINI_KEY_TRIMMED" ]; then
+            /usr/libexec/PlistBuddy -c "Set :ESP32LabGeminiApiKey $GEMINI_KEY_TRIMMED" "$PLIST" >/dev/null 2>&1 \
+              || /usr/libexec/PlistBuddy -c "Add :ESP32LabGeminiApiKey string $GEMINI_KEY_TRIMMED" "$PLIST" >/dev/null 2>&1
+            echo "Configured ESP32LabGeminiApiKey in Info.plist for CI archive."
+          else
+            echo "GEMINI_API_KEY secret not set; iOS build will use built-in Mèo AI Nội bộ."
+          fi
+
+          GEMINI_MODEL_TRIMMED="$(printf '%s' "${GEMINI_MODEL:-}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ -n "$GEMINI_MODEL_TRIMMED" ]; then
+            /usr/libexec/PlistBuddy -c "Set :ESP32LabGeminiModel $GEMINI_MODEL_TRIMMED" "$PLIST" >/dev/null 2>&1 \
+              || /usr/libexec/PlistBuddy -c "Add :ESP32LabGeminiModel string $GEMINI_MODEL_TRIMMED" "$PLIST" >/dev/null 2>&1
+            echo "Configured ESP32LabGeminiModel in Info.plist for CI archive."
+          fi
 
       - name: Build Unsigned arm64 iOS 16 Archive
         run: |

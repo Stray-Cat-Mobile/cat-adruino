@@ -6,6 +6,7 @@ import type {
   QuizAttempt,
   QuizQuestion,
   ServerHealth,
+  StageProgressRecord,
   UserSettings,
 } from '../types/app';
 
@@ -30,6 +31,15 @@ export interface ProgressPatch {
   checkedWiresByLesson?: Record<string, string[]>;
   passedCheckpointIds?: string[];
   streakDays?: number;
+  longestStreak?: number;
+  lastActiveDate?: string;
+  activityDates?: string[];
+  streakFreezes?: number;
+  xp?: number;
+  dailyXp?: number;
+  dailyXpGoal?: number;
+  dailyXpDate?: string;
+  completedStages?: Record<string, StageProgressRecord>;
   quizzesCompleted?: number;
   quizHistory?: QuizAttempt[];
   labRuns?: LabRunRecord[];
@@ -421,6 +431,35 @@ export async function recordLabRunOnServer(
   const data = await requestJson<{ progress: PersistedProgress }>('/api/lab/run', {
     method: 'POST',
     body: run,
+    serverBaseUrl,
+  });
+  return data.progress;
+}
+
+export async function submitStageCompletion(
+  payload: {
+    stageId: string;
+    stars: 1 | 2 | 3;
+    accuracy: number;
+    xpEarned: number;
+    dateKey?: string;
+  },
+  serverBaseUrl?: string,
+): Promise<PersistedProgress> {
+  const data = await requestJson<{ progress: PersistedProgress }>('/api/practice/stage-complete', {
+    method: 'POST',
+    body: payload,
+    serverBaseUrl,
+  });
+  return data.progress;
+}
+
+export async function buyStreakFreezeOnServer(
+  serverBaseUrl?: string,
+): Promise<PersistedProgress> {
+  const data = await requestJson<{ progress: PersistedProgress }>('/api/streak/buy-freeze', {
+    method: 'POST',
+    body: {},
     serverBaseUrl,
   });
   return data.progress;

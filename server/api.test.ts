@@ -3,7 +3,8 @@ import http from 'node:http';
 import process from 'node:process';
 import { after, before, describe, it } from 'node:test';
 import { createApp, type AppInstance } from '../server.ts';
-import { createStore } from './store.ts';
+import { getAiStatus, sanitizeApiKey } from './geminiService.ts';
+import { createStore, normalizeProgress } from './store.ts';
 import type { ChatMessage, PersistedProgress, QuizQuestion, ServerHealth } from '../src/types/app.ts';
 
 interface HttpJsonResponse<T = unknown> {
@@ -506,6 +507,406 @@ describe('ESP32 Lab Express API', () => {
     } finally {
       await fallbackStore.close();
       assert.equal(fallbackStore.isConnected(), false);
+    }
+  });
+
+  it('completes practice stages, merges best stars/accuracy, rolls dailyXp, and unlocks stage-champion & xp-500', async () => {
+    const token = 'stage-session';
+
+    // Validate bad payloads return 400
+    const badStageId = await requestJson(baseUrl, 'POST', '/api/practice/stage-complete', {
+      headers: { 'X-Session-Token': token },
+      body: { stageId: '   ', stars: 3, accuracy: 100, xpEarned: 50 },
+    });
+    assert.equal(badStageId.status, 400);
+
+    const badStars = await requestJson(baseUrl, 'POST', '/api/practice/stage-complete', {
+      headers: { 'X-Session-Token': token },
+      body: { stageId: 'stage-1', stars: 4, accuracy: 90, xpEarned: 50 },
+    });
+    assert.equal(badStars.status, 400);
+
+    const badAccuracy = await requestJson(baseUrl, 'POST', '/api/practice/stage-complete', {
+      headers: { 'X-Session-Token': token },
+      body: { stageId: 'stage-1', stars: 2, accuracy: 105, xpEarned: 50 },
+    });
+    assert.equal(badAccuracy.status, 400);
+
+    const badXp = await requestJson(baseUrl, 'POST', '/api/practice/stage-complete', {
+      headers: { 'X-Session-Token': token },
+      body: { stageId: 'stage-1', stars: 2, accuracy: 80, xpEarned: -10 },
+    });
+    assert.equal(badXp.status, 400);
+
+    const badDate = await requestJson(baseUrl, 'POST', '/api/practice/stage-complete', {
+      headers: { 'X-Session-Token': token },
+      body: { stageId: 'stage-1', stars: 2, accuracy: 80, xpEarned: 40, dateKey: '2026-02-31' },
+    });
+    assert.equal(badDate.status, 400);
+
+    // First attempt on stage-1: 2 stars, 80%, 80 XP on 2026-12-01
+    const first = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {
+          stageId: 'stage-1',
+          stars: 2,
+          accuracy: 80,
+          xpEarned: 80,
+          dateKey: '2026-12-01',
+        },
+      },
+    );
+    assert.equal(first.status, 200);
+    assert.equal(first.body.progress.xp, 80);
+    assert.equal(first.body.progress.dailyXp, 80);
+    assert.equal(first.body.progress.dailyXpGoal, 50);
+    assert.equal(first.body.progress.dailyXpDate, '2026-12-01');
+    assert.equal(first.body.progress.streakDays, 1);
+    assert.equal(first.body.progress.longestStreak, 1);
+    assert.equal(first.body.progress.lastActiveDate, '2026-12-01');
+    assert.deepEqual(first.body.progress.activityDates, ['2026-12-01']);
+    assert.equal(first.body.progress.completedStages['stage-1'].stars, 2);
+    assert.equal(first.body.progress.completedStages['stage-1'].bestAccuracy, 80);
+    assert.equal(first.body.progress.completedStages['stage-1'].bestXp, 80);
+    assert.equal(first.body.progress.completedStages['stage-1'].attempts, 1);
+
+    // Replay stage-1 same day with higher stars (3) & accuracy (100%)
+    const replayBetter = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {
+          stageId: 'stage-1',
+          stars: 3,
+          accuracy: 100,
+          xpEarned: 90,
+          dateKey: '2026-12-01',
+        },
+      },
+    );
+    assert.equal(replayBetter.status, 200);
+    assert.equal(replayBetter.body.progress.xp, 170);
+    assert.equal(replayBetter.body.progress.dailyXp, 170);
+    assert.equal(replayBetter.body.progress.streakDays, 1);
+    assert.equal(replayBetter.body.progress.completedStages['stage-1'].stars, 3);
+    assert.equal(replayBetter.body.progress.completedStages['stage-1'].bestAccuracy, 100);
+    assert.equal(replayBetter.body.progress.completedStages['stage-1'].bestXp, 90);
+    assert.equal(replayBetter.body.progress.completedStages['stage-1'].attempts, 2);
+
+    // Replay stage-1 next day with LOWER stars (1) -> best-of preserved, dailyXp rolls over, streak increments
+    const replayLower = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {
+          stageId: 'stage-1',
+          stars: 1,
+          accuracy: 60,
+          xpEarned: 40,
+          dateKey: '2026-12-02',
+        },
+      },
+    );
+    assert.equal(replayLower.status, 200);
+    assert.equal(replayLower.body.progress.xp, 210);
+    assert.equal(replayLower.body.progress.dailyXp, 40);
+    assert.equal(replayLower.body.progress.dailyXpDate, '2026-12-02');
+    assert.equal(replayLower.body.progress.streakDays, 2);
+    assert.equal(replayLower.body.progress.longestStreak, 2);
+    assert.deepEqual(replayLower.body.progress.activityDates, ['2026-12-01', '2026-12-02']);
+    assert.equal(replayLower.body.progress.completedStages['stage-1'].stars, 3);
+    assert.equal(replayLower.body.progress.completedStages['stage-1'].bestAccuracy, 100);
+    assert.equal(replayLower.body.progress.completedStages['stage-1'].bestXp, 90);
+    assert.equal(replayLower.body.progress.completedStages['stage-1'].attempts, 3);
+
+    // Complete stages 2..6 to reach 6 unique stages and >= 500 XP
+    let latest!: PersistedProgress;
+    for (let i = 2; i <= 6; i += 1) {
+      const res = await requestJson<{ progress: PersistedProgress }>(
+        baseUrl,
+        'POST',
+        '/api/practice/stage-complete',
+        {
+          headers: { 'X-Session-Token': token },
+          body: {
+            stageId: `stage-${i}`,
+            stars: 3,
+            accuracy: 96,
+            xpEarned: 70,
+            dateKey: '2026-12-02',
+          },
+        },
+      );
+      assert.equal(res.status, 200);
+      latest = res.body.progress;
+    }
+
+    assert.equal(Object.keys(latest.completedStages).length, 6);
+    assert.equal(latest.xp, 560);
+    assert.ok(latest.unlockedAchievementIds.includes('stage-champion'));
+    assert.ok(latest.unlockedAchievementIds.includes('xp-500'));
+  });
+
+  it('auto-consumes streak freeze across a 2-day gap and supports buying streak freezes with XP', async () => {
+    const token = 'freeze-session';
+
+    // Fresh user has 0 XP and 1 freeze -> cannot buy freeze yet
+    const failBuy = await requestJson<{ error: string }>(
+      baseUrl,
+      'POST',
+      '/api/streak/buy-freeze',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {},
+      },
+    );
+    assert.equal(failBuy.status, 400);
+    assert.ok(typeof failBuy.body.error === 'string' && failBuy.body.error.includes('EXP'));
+
+    // Day 1: 2026-12-01 (+60 XP) -> streak=1, freezes=1
+    const d1 = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: { stageId: 'stage-1', stars: 3, accuracy: 100, xpEarned: 60, dateKey: '2026-12-01' },
+      },
+    );
+    assert.equal(d1.status, 200);
+    assert.equal(d1.body.progress.streakDays, 1);
+    assert.equal(d1.body.progress.streakFreezes, 1);
+
+    // Day 2: 2026-12-02 (+60 XP -> total 120 XP) -> streak=2, freezes=1
+    const d2 = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: { stageId: 'stage-2', stars: 3, accuracy: 100, xpEarned: 60, dateKey: '2026-12-02' },
+      },
+    );
+    assert.equal(d2.status, 200);
+    assert.equal(d2.body.progress.streakDays, 2);
+    assert.equal(d2.body.progress.xp, 120);
+
+    // Skip 2026-12-03 (missed 1 day), active on 2026-12-04 (2-day gap) -> freeze auto-protects!
+    const d4 = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: { stageId: 'stage-3', stars: 2, accuracy: 85, xpEarned: 50, dateKey: '2026-12-04' },
+      },
+    );
+    assert.equal(d4.status, 200);
+    assert.equal(d4.body.progress.streakFreezes, 0);
+    assert.equal(d4.body.progress.streakDays, 3);
+    assert.equal(d4.body.progress.longestStreak, 3);
+    assert.equal(d4.body.progress.xp, 170);
+
+    // Buy a streak freeze now (costs 100 XP -> xp becomes 70, freezes becomes 1)
+    const bought = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/streak/buy-freeze',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {},
+      },
+    );
+    assert.equal(bought.status, 200);
+    assert.equal(bought.body.progress.xp, 70);
+    assert.equal(bought.body.progress.streakFreezes, 1);
+
+    // Skip 2 days (2026-12-05, 2026-12-06), return 2026-12-07 (3-day gap) -> resets streak to 1, longest stays 3
+    const d7 = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/practice/stage-complete',
+      {
+        headers: { 'X-Session-Token': token },
+        body: { stageId: 'stage-4', stars: 3, accuracy: 95, xpEarned: 40, dateKey: '2026-12-07' },
+      },
+    );
+    assert.equal(d7.status, 200);
+    assert.equal(d7.body.progress.streakDays, 1);
+    assert.equal(d7.body.progress.longestStreak, 3);
+    assert.equal(d7.body.progress.streakFreezes, 1);
+  });
+
+  it('awards XP and updates calendar activity on quiz submit and lab run, and normalizes legacy docs', async () => {
+    const token = 'xp-quiz-lab-session';
+
+    // Quiz: 3/3 perfect => 3*5 + 10 bonus = 25 XP
+    const quizRes = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/quiz/submit',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {
+          mode: 'daily',
+          topic: 'GPIO & Điện áp',
+          score: 3,
+          total: 3,
+          durationSeconds: 20,
+          createdAt: '2026-12-08T08:00:00.000Z',
+        },
+      },
+    );
+    assert.equal(quizRes.status, 200);
+    assert.equal(quizRes.body.progress.xp, 25);
+    assert.equal(quizRes.body.progress.dailyXp, 25);
+    assert.equal(quizRes.body.progress.lastActiveDate, '2026-12-08');
+    assert.deepEqual(quizRes.body.progress.activityDates, ['2026-12-08']);
+
+    // Lab run next day => +10 XP, streak increments to 2
+    const labRes = await requestJson<{ progress: PersistedProgress }>(
+      baseUrl,
+      'POST',
+      '/api/lab/run',
+      {
+        headers: { 'X-Session-Token': token },
+        body: {
+          projectId: 'lab-oled',
+          projectTitle: 'Màn hình OLED SSD1306',
+          pin: 'GPIO21',
+          createdAt: '2026-12-09T09:00:00.000Z',
+        },
+      },
+    );
+    assert.equal(labRes.status, 200);
+    assert.equal(labRes.body.progress.xp, 35);
+    assert.equal(labRes.body.progress.dailyXp, 10);
+    assert.equal(labRes.body.progress.streakDays, 2);
+    assert.equal(labRes.body.progress.longestStreak, 2);
+    assert.equal(labRes.body.progress.lastActiveDate, '2026-12-09');
+    assert.deepEqual(labRes.body.progress.activityDates, ['2026-12-08', '2026-12-09']);
+
+    // Backward compatibility: legacy document missing all new gamification fields
+    const normalizedLegacy = normalizeProgress({
+      completedLessonIds: ['lesson-1'],
+      streakDays: 4,
+      quizzesCompleted: 1,
+    });
+    assert.equal(normalizedLegacy.xp, 0);
+    assert.equal(normalizedLegacy.dailyXp, 0);
+    assert.equal(normalizedLegacy.dailyXpGoal, 50);
+    assert.equal(normalizedLegacy.dailyXpDate, '');
+    assert.equal(normalizedLegacy.longestStreak, 4);
+    assert.equal(normalizedLegacy.streakFreezes, 1);
+    assert.deepEqual(normalizedLegacy.activityDates, []);
+    assert.deepEqual(normalizedLegacy.completedStages, {});
+  });
+
+  it('provides zero-config local AI without request apiKey and validates placeholder keys cleanly', async () => {
+    // Placeholder validation unit checks
+    assert.equal(sanitizeApiKey('MY_GEMINI_API_KEY'), '');
+    assert.equal(sanitizeApiKey('YOUR_GEMINI_API_KEY'), '');
+    assert.equal(sanitizeApiKey('<paste-your-key-here>'), '');
+    assert.equal(sanitizeApiKey('short-key-123'), '');
+    assert.equal(sanitizeApiKey('AIzaSyValidExampleKey123456'), 'AIzaSyValidExampleKey123456');
+
+    const prevKey = process.env.GEMINI_API_KEY;
+    try {
+      // Placeholder in env must resolve to local-ai, not gemini
+      process.env.GEMINI_API_KEY = 'MY_GEMINI_API_KEY';
+      const placeholderStatus = getAiStatus();
+      assert.equal(placeholderStatus.aiConfigured, false);
+      assert.equal(placeholderStatus.aiMode, 'local-ai');
+
+      const healthLocal = await requestJson<ServerHealth>(baseUrl, 'GET', '/api/health');
+      assert.equal(healthLocal.status, 200);
+      assert.equal(healthLocal.body.aiConfigured, false);
+      assert.equal(healthLocal.body.aiMode, 'local-ai');
+      assert.equal(healthLocal.body.aiLabel, 'Mèo AI Nội bộ');
+
+      // Comprehensive local AI chat checks with NO apiKey in request
+      const queries = [
+        { q: 'Lỗi ledcSetup trong ESP32 Arduino Core 3.x sửa thế nào?', expect: 'ledcAttach' },
+        { q: 'Mạch bị Brownout detector was triggered khi bật Wi-Fi', expect: 'Brownout' },
+        { q: 'Cảm biến DHT22 đọc ra NaN', expect: '10kΩ' },
+        { q: 'Màn hình OLED SSD1306 đen không sáng', expect: '0x3C' },
+        { q: 'Chân GPIO12 bị lỗi boot Flash', expect: 'GPIO12' },
+        { q: 'Chân GPIO27 dùng làm gì trên ESP32?', expect: 'GPIO27' },
+        { q: 'Mẹo giữ Streak và dùng Khiên đóng băng trong ải Duolingo?', expect: '100 EXP' },
+      ];
+
+      for (const item of queries) {
+        const res = await requestJson<{ reply: string; mode: string }>(
+          baseUrl,
+          'POST',
+          '/api/ai/chat',
+          {
+            headers: { 'X-Session-Token': 'zero-config-ai-session' },
+            body: { query: item.q },
+          },
+        );
+        assert.equal(res.status, 200);
+        assert.equal(res.body.mode, 'offline');
+        assert.ok(
+          res.body.reply.includes(item.expect),
+          `Expected reply for "${item.q}" to include "${item.expect}", got: ${res.body.reply}`,
+        );
+        assert.equal(
+          /api\s*key/i.test(res.body.reply),
+          false,
+          `Reply must never ask user for an API key: ${res.body.reply}`,
+        );
+      }
+
+      // Explain code with legacy ledcSetup & ADC2 + WiFi without any apiKey
+      const explainRes = await requestJson<{ explanation: string; mode: string }>(
+        baseUrl,
+        'POST',
+        '/api/ai/explain-code',
+        {
+          body: {
+            code: 'WiFi.begin("ssid","pass"); ledcSetup(0, 5000, 8); int v = analogRead(4);',
+          },
+        },
+      );
+      assert.equal(explainRes.status, 200);
+      assert.equal(explainRes.body.mode, 'offline');
+      assert.ok(explainRes.body.explanation.includes('ledcAttach'));
+      assert.ok(explainRes.body.explanation.includes('ADC2'));
+      assert.equal(/api\s*key/i.test(explainRes.body.explanation), false);
+
+      // Quiz generation without apiKey
+      const quizGenRes = await requestJson<{ questions: QuizQuestion[]; mode: string }>(
+        baseUrl,
+        'POST',
+        '/api/ai/generate-quiz',
+        { body: { topic: 'Strapping & Flash', count: 3 } },
+      );
+      assert.equal(quizGenRes.status, 200);
+      assert.equal(quizGenRes.body.mode, 'offline');
+      assert.equal(quizGenRes.body.questions.length, 3);
+
+      // Valid env key reflects Gemini AI label on /api/health
+      process.env.GEMINI_API_KEY = 'AIzaSyValidTestKeyForHealth12345';
+      const healthGemini = await requestJson<ServerHealth>(baseUrl, 'GET', '/api/health');
+      assert.equal(healthGemini.status, 200);
+      assert.equal(healthGemini.body.aiConfigured, true);
+      assert.equal(healthGemini.body.aiMode, 'gemini');
+      assert.equal(healthGemini.body.aiLabel, 'Gemini AI');
+    } finally {
+      if (prevKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
     }
   });
 });

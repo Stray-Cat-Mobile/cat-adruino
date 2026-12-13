@@ -10,8 +10,6 @@ import { ResilientImage } from './MascotImage';
 
 export interface DailyQuizViewProps {
   quizHistory: QuizAttempt[];
-  customGeminiKey?: string;
-  geminiModel?: string;
   onQuizComplete: (attempt: {
     mode: 'daily' | 'topic' | 'timed';
     topic: string;
@@ -110,8 +108,6 @@ function modeLabel(mode: QuizMode): string {
 
 export function DailyQuizView({
   quizHistory,
-  customGeminiKey,
-  geminiModel,
   onQuizComplete,
   onGenerateAiQuiz,
   onGoRoadmap,
@@ -297,6 +293,10 @@ export function DailyQuizView({
   const answeredCount = answers.filter((a) => a !== null).length;
   const finalPct =
     roundQuestions.length > 0 ? Math.round((score / roundQuestions.length) * 100) : 0;
+  const baseXpEarned = score * 5;
+  const perfectBonusXp =
+    roundQuestions.length > 0 && score === roundQuestions.length ? 10 : 0;
+  const totalXpEarned = baseXpEarned + perfectBonusXp;
 
   return (
     <div className="flex flex-col gap-5 lg:max-w-3xl lg:mx-auto w-full">
@@ -390,7 +390,10 @@ export function DailyQuizView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Chủ đề AI: <strong className="text-light-on-surface dark:text-dark-on-surface">{selectedTopic}</strong>
-              {customGeminiKey?.trim() ? ` · ${geminiModel || 'gemini-2.5-flash'}` : ''}
+              {' · '}
+              <span className="text-light-tertiary dark:text-dark-tertiary font-semibold">
+                Mèo AI sẵn sàng
+              </span>
             </span>
 
             <button
@@ -425,14 +428,14 @@ export function DailyQuizView({
               alt="Mèo Kỹ Sư chúc mừng"
               className="w-20 h-20 rounded-full object-cover border-2 border-light-primary dark:border-dark-primary"
             />
-            <div className="flex flex-col items-center gap-1.5">
+            <div className="flex flex-col items-center gap-2">
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="font-code text-code-sm px-2.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
                   {roundTopicLabel}
                 </span>
                 {aiSourceMode && (
-                  <span className="font-code text-code-sm px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
-                    {aiSourceMode === 'gemini' ? 'Gemini AI' : 'Offline'}
+                  <span className="font-code text-code-sm px-2.5 py-0.5 rounded-full bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border border-light-tertiary/30 dark:border-dark-tertiary/30">
+                    {aiSourceMode === 'gemini' ? 'Gemini AI' : 'Mèo AI'}
                   </span>
                 )}
               </div>
@@ -440,6 +443,24 @@ export function DailyQuizView({
               <h2 className="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
                 {score} / {roundQuestions.length} câu đúng ({finalPct}%)
               </h2>
+
+              {/* Earned XP Pill */}
+              <div className="flex flex-col items-center gap-1">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-warning-container text-on-warning-container border border-warning/40 font-label text-label-lg tabular-nums">
+                  <span
+                    className="material-symbols-outlined text-[18px] text-warning"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                    aria-hidden="true"
+                  >
+                    bolt
+                  </span>
+                  <span>+{totalXpEarned} XP</span>
+                </span>
+                <span className="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  +{baseXpEarned} XP ({score} × 5 XP)
+                  {perfectBonusXp > 0 ? ` + ${perfectBonusXp} XP hoàn hảo!` : ''}
+                </span>
+              </div>
 
               <div className="flex items-center gap-3 font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                 <span>Thời gian: {formatDurationLabel(completedElapsed)}</span>
@@ -559,8 +580,8 @@ export function DailyQuizView({
                 CÂU {currentIdx + 1} / {roundQuestions.length} · {currentQuestion.topic}
               </span>
               {aiSourceMode && (
-                <span className="font-code text-code-sm px-2 py-0.5 rounded-full bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container">
-                  {aiSourceMode === 'gemini' ? 'Gemini AI' : 'Offline'}
+                <span className="font-code text-code-sm px-2 py-0.5 rounded-full bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border border-light-tertiary/30 dark:border-dark-tertiary/30">
+                  {aiSourceMode === 'gemini' ? 'Gemini AI' : 'Mèo AI'}
                 </span>
               )}
             </div>
@@ -582,6 +603,16 @@ export function DailyQuizView({
                   <span>{formatClock(timeLeft)}</span>
                 </span>
               )}
+              <span className="inline-flex items-center gap-0.5 font-code text-code-sm px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container tabular-nums">
+                <span
+                  className="material-symbols-outlined text-[13px] text-warning"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                  aria-hidden="true"
+                >
+                  bolt
+                </span>
+                <span>+5 XP/câu</span>
+              </span>
               <span className="font-code text-code-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                 Điểm: {score}
               </span>

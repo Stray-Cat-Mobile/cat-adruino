@@ -18,22 +18,36 @@ export type {
   Chapter,
   ChatMessage,
   CheckpointQuestion,
+  CodeFillExercise,
+  DailyXpGoalOption,
   LabProject,
   LabRunRecord,
   LearningGoal,
   Lesson,
+  MatchPairItem,
+  MatchPairsExercise,
+  McqExercise,
   PersistedProgress,
   PinInfo,
+  PinPickExercise,
   PinSafety,
   PinTag,
+  PracticeExercise,
+  PracticeExerciseType,
+  PracticeStage,
   QuizAttempt,
   QuizQuestion,
   QuizTopic,
   ServerHealth,
   SimulatorType,
+  StageProgressRecord,
+  TrueFalseExercise,
   UserSettings,
   WiringRow,
 } from '../types/app';
+
+export { PRACTICE_STAGES } from './practiceStages';
+
 
 export const ASSETS = {
   mascot2d: '/src/assets/images/engineer_cat_mascot.jpg',
@@ -1795,12 +1809,280 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: 'local_fire_department',
     requirementLabel: 'Chuỗi học ≥ 7 ngày',
   },
+  {
+    id: 'stage-champion',
+    title: 'Chinh phục Ải',
+    description: 'Hoàn thành ít nhất 6 màn luyện tập tương tác trên bản đồ thực chiến ESP32.',
+    icon: 'military_tech',
+    requirementLabel: '6 màn',
+  },
+  {
+    id: 'xp-500',
+    title: 'Kỹ sư 500 EXP',
+    description: 'Tích lũy từ 500 EXP trở lên qua các màn luyện tập, bài học và Phòng Lab.',
+    icon: 'bolt',
+    requirementLabel: '500 EXP',
+  },
 ];
 
-export function getCatAssistantReply(query: string, contextRoute: AppRoute): string {
-  const q = query.toLowerCase();
+const PIN_SAFETY_LABELS: Record<PinInfo['safety'], string> = {
+  safe: 'An toàn',
+  caution: 'Thận trọng',
+  avoid: 'TUYỆT ĐỐI TRÁNH',
+  power: 'Nguồn / Điều khiển',
+};
 
-  // 1. GPIO6-11 Flash pins (must be checked before generic GPIO checks)
+function formatPinInfoReply(pin: PinInfo): string {
+  const aliasPart = pin.alias ? ` (${pin.alias})` : '';
+  const safetyLabel = PIN_SAFETY_LABELS[pin.safety];
+  const gndExtra =
+    pin.alias === 'GND'
+      ? ' Bo ESP32-DevKitC V1 có 3 chân GND thông mạch nội (chân #14, #20 và #26).'
+      : '';
+  return `${pin.name}${aliasPart} [Chân #${pin.pinNumber} · ${safetyLabel}] — ${pin.role} (${pin.volt}). ${pin.desc}${gndExtra} Lưu ý: ${pin.warn} Mẫu code: \`${pin.code}\``;
+}
+
+function findSinglePinQuery(q: string): { pin?: PinInfo; missingGpio?: number } | null {
+  // Check 3V3 / 3.3V first so "chân 3.3V" never parses as GPIO3
+  if (/\b3v3\b/.test(q) || /\b(?:chân|chan|pin)\s*3\.3\s*v\b/.test(q)) {
+    const found = PINS.find((p) => p.name === '3V3');
+    if (found) return { pin: found };
+  }
+
+  // Check explicit GPIO / chân / pin numbers (avoid matching voltages/units like "5 V", "3.3V")
+  const gpioMatches = Array.from(
+    q.matchAll(/\b(?:gpio|chân|chan|pin|io)\s*(\d{1,2})\b(?!\s*(?:\.\d|v\b|volt|ma\b|hz\b|khz\b|mhz\b|ms\b|k?ω|k?ohm))/g),
+  );
+  const uniqueNums = Array.from(new Set(gpioMatches.map((m) => Number(m[1]))));
+  if (uniqueNums.length === 1) {
+    const num = uniqueNums[0];
+    const targetName = `GPIO${num}`;
+    const found = PINS.find((p) => p.name === targetName);
+    if (found) {
+      return { pin: found };
+    }
+    if (num >= 0 && num <= 39) {
+      return { missingGpio: num };
+    }
+  }
+  if (uniqueNums.length > 1) {
+    return null;
+  }
+
+  // Named power / control / alias pins
+  if (/\bvin\b/.test(q) && !q.includes('servo') && !q.includes('sg90')) {
+    const found = PINS.find((p) => p.name === 'VIN');
+    if (found) return { pin: found };
+  }
+  if (
+    /\b(?:chân|chan|pin|nút|nut)\s+en\b/.test(q) ||
+    /^\s*en\s*\??$/.test(q) ||
+    q.includes('chip_pu')
+  ) {
+    const found = PINS.find((p) => p.name === 'EN');
+    if (found) return { pin: found };
+  }
+  if (
+    /\bgnd\b/.test(q) &&
+    !q.includes('servo') &&
+    !q.includes('dht') &&
+    !q.includes('pullup') &&
+    !q.includes('nút') &&
+    !q.includes('nut') &&
+    !q.includes('oled')
+  ) {
+    const found = PINS.find((p) => p.name === 'GND-14');
+    if (found) return { pin: found };
+  }
+
+  const aliasMap: Record<string, string> = {
+    vp: 'GPIO36',
+    vn: 'GPIO39',
+    dac1: 'GPIO25',
+    dac2: 'GPIO26',
+    tx0: 'GPIO1',
+    rx0: 'GPIO3',
+    tx2: 'GPIO17',
+    rx2: 'GPIO16',
+    mtdi: 'GPIO12',
+    mtdo: 'GPIO15',
+  };
+  for (const [alias, pinName] of Object.entries(aliasMap)) {
+    if (new RegExp(`\\b${alias}\\b`).test(q)) {
+      const found = PINS.find((p) => p.name === pinName);
+      if (found) return { pin: found };
+    }
+  }
+
+  return null;
+}
+
+function getCodeSnippetReply(q: string): string | null {
+  const wantsCode =
+    q.includes('code') ||
+    q.includes('mẫu') ||
+    q.includes('mau') ||
+    q.includes('ví dụ') ||
+    q.includes('vi du') ||
+    q.includes('sketch') ||
+    q.includes('snippet') ||
+    q.includes('viết');
+
+  if (!wantsCode) {
+    return null;
+  }
+
+  const matchLesson = (id: string, intro: string): string => {
+    const lesson = LESSONS.find((l) => l.id === id);
+    if (!lesson) return intro;
+    return `${intro}\n\`\`\`cpp\n${lesson.code}\n\`\`\``;
+  };
+
+  if (q.includes('mqtt') || q.includes('pubsub')) {
+    return matchLesson('lesson-12', 'Code mẫu gửi telemetry MQTT (Port 1883, nhớ dùng millis() trong dự án thực tế):');
+  }
+  if (q.includes('servo') || q.includes('sg90')) {
+    return matchLesson('lesson-11', 'Code mẫu xoay Servo SG90 (50Hz, 16-bit LEDC Core 3.x trên GPIO18, nguồn 5V VIN):');
+  }
+  if (q.includes('webserver') || q.includes('web server') || q.includes('http')) {
+    return matchLesson('lesson-10', 'Code mẫu tạo WebServer cục bộ cổng 80 điều khiển LED trên GPIO2:');
+  }
+  if (q.includes('wifi') || q.includes('wi-fi')) {
+    return matchLesson('lesson-9', 'Code mẫu kết nối Wi-Fi 2.4GHz chế độ WIFI_STA có tự động kết nối lại:');
+  }
+  if (q.includes('uart') || q.includes('serial2') || q.includes('gps')) {
+    return matchLesson('lesson-8', 'Code mẫu cầu nối HardwareSerial UART2 (RX2=GPIO16, TX2=GPIO17):');
+  }
+  if (/\b(?:v?spi|hspi)\b/.test(q) || q.includes('tft') || q.includes('microsd')) {
+    return matchLesson('lesson-7', 'Code mẫu khởi tạo bus VSPI (SCK=18, MISO=19, MOSI=23, CS=5):');
+  }
+  if (q.includes('oled') || q.includes('i2c') || q.includes('ssd1306')) {
+    return matchLesson('lesson-6', 'Code mẫu hiển thị màn hình OLED SSD1306 địa chỉ 0x3C qua I2C (GPIO21/22):');
+  }
+  if (q.includes('dht')) {
+    return matchLesson('lesson-5', 'Code mẫu đọc nhiệt độ & độ ẩm DHT22 trên GPIO4 (nhớ trở kéo 10kΩ và delay 2000ms):');
+  }
+  if (q.includes('adc') || q.includes('analog') || q.includes('biến trở') || q.includes('bien tro')) {
+    return matchLesson('lesson-4', 'Code mẫu đọc biến trở 12-bit qua ADC1 (GPIO34 — an toàn khi chạy Wi-Fi):');
+  }
+  if (q.includes('pwm') || q.includes('ledc') || q.includes('mờ led') || q.includes('mo led')) {
+    return matchLesson('lesson-3', 'Code mẫu làm mờ LED bằng PWM LEDC chuẩn Arduino Core 3.x (5000Hz, 8-bit):');
+  }
+  if (q.includes('nút') || q.includes('nut') || q.includes('button') || q.includes('pullup')) {
+    return matchLesson('lesson-2', 'Code mẫu đọc nút bấm chống nhiễu trôi với INPUT_PULLUP trên GPIO4:');
+  }
+  if (q.includes('blink') || q.includes('nháy') || q.includes('nhay') || q.includes('led')) {
+    return matchLesson('lesson-1', 'Code mẫu nháy đèn LED Onboard trên GPIO2 và in thông tin chip ESP32:');
+  }
+
+  return null;
+}
+
+export function getCatAssistantReply(query: string, contextRoute: AppRoute): string {
+  const q = query.trim().toLowerCase();
+
+  // 0. Error Debugging & Core 3.x Migration (highest priority)
+  if (
+    q.includes('ledcsetup') ||
+    q.includes('ledcattachpin') ||
+    q.includes('core 2') ||
+    ((q.includes('core 3') || q.includes('ledc')) &&
+      (q.includes('lỗi') ||
+        q.includes('loi') ||
+        q.includes('error') ||
+        q.includes('not declared') ||
+        q.includes('khác gì') ||
+        q.includes('khac gi') ||
+        q.includes('migration') ||
+        q.includes('chuyển')))
+  ) {
+    return 'Lỗi kinh điển khi nâng lên ESP32 Arduino Core 3.x: hai hàm cũ `ledcSetup()` và `ledcAttachPin()` đã bị gỡ bỏ! Hãy đổi sang cú pháp mới gọn hơn: `ledcAttach(pin, 5000, 8);` trong `setup()` và `ledcWrite(pin, duty);` trong `loop()` (truyền trực tiếp số chân `pin`, không cần quản lý channel nữa).';
+  }
+
+  if (
+    q.includes('brownout') ||
+    q.includes('tự reset') ||
+    q.includes('tu reset') ||
+    q.includes('reset liên tục') ||
+    q.includes('reset lien tuc') ||
+    q.includes('sụt áp') ||
+    q.includes('sut ap')
+  ) {
+    return 'Lỗi "Brownout detector was triggered" xảy ra khi điện áp nguồn sụt đột ngột (thường lúc bật Wi-Fi hút đỉnh 250–350mA hoặc Servo quay). Cách xử lý: (1) Đổi cáp USB truyền dữ liệu lõi dày + nguồn 5V ≥ 500mA; (2) Cấp nguồn 5V cho Servo từ VIN/nguồn rời và nối chung GND; (3) Thêm tụ lọc 100µF–470µF gần chân nguồn nếu tải biến thiên mạnh.';
+  }
+
+  if (
+    /\bnan\b/.test(q) ||
+    (q.includes('dht') && (q.includes('lỗi') || q.includes('loi') || q.includes('không đọc') || q.includes('khong doc')))
+  ) {
+    return 'Gỡ lỗi DHT22 trả về NaN: (1) Đảm bảo chu kỳ đọc tối thiểu 2000ms (2 giây/lần); (2) Với cảm biến trần 4 chân, mắc điện trở kéo lên 10kΩ từ DATA lên 3.3V; (3) Kiểm tra đúng `#define DHTTYPE DHT22` và nối DATA vào GPIO4, VCC vào 3V3, GND vào GND; (4) Luôn kiểm tra `if (!isnan(t) && !isnan(h))`.';
+  }
+
+  if (
+    (q.includes('oled') && (q.includes('đen') || q.includes('den') || q.includes('không lên') || q.includes('khong len') || q.includes('lỗi') || q.includes('loi') || q.includes('trắng') || q.includes('blank'))) ||
+    q.includes('0x3c') ||
+    q.includes('0x3d') ||
+    q.includes('i2c scanner')
+  ) {
+    return 'Gỡ lỗi màn hình OLED SSD1306 không lên hình: (1) Chạy I2C Scanner trên `Wire.begin(21, 22)` để kiểm tra địa chỉ thực tế là `0x3C` hay `0x3D`; (2) Kiểm tra đúng thứ tự SDA=GPIO21, SCL=GPIO22 và nguồn 3.3V; (3) Nhớ gọi `display.display()` sau khi vẽ/in chữ để đẩy bộ đệm ra màn hình!';
+  }
+
+  if (
+    q.includes('boot fail') ||
+    q.includes('không boot') ||
+    q.includes('khong boot') ||
+    q.includes('lỗi boot') ||
+    q.includes('loi boot') ||
+    q.includes('không nạp') ||
+    q.includes('khong nap') ||
+    q.includes('lỗi nạp') ||
+    q.includes('loi nap') ||
+    q.includes('failed to connect') ||
+    q.includes('timed out') ||
+    q.includes('packet header')
+  ) {
+    return 'Gỡ lỗi ESP32 không boot / không nạp được code: (1) Giữ nút BOOT (GPIO0), nhấn thả nút EN (RESET) rồi nhả BOOT khi IDE hiện "Connecting..."; (2) Rút dây khỏi GPIO12 (bị kéo HIGH lúc boot sẽ chọn sai Flash 1.8V!) và GPIO2 (không kéo HIGH khi nạp UART); (3) Ngắt thiết bị ngoài đang cắm vào UART0 (GPIO1/GPIO3); (4) Kiểm tra driver CP2102/CH340 và dùng cáp USB có dây dữ liệu.';
+  }
+
+  // 1. Duolingo Practice, EXP, Level & Streak Freeze tips
+  if (
+    /\b(?:exp|xp)\b/.test(q) ||
+    q.includes('streak') ||
+    q.includes('chuỗi') ||
+    q.includes('chuoi') ||
+    q.includes('freeze') ||
+    q.includes('đóng băng') ||
+    q.includes('dong bang') ||
+    q.includes('khiên') ||
+    q.includes('khien') ||
+    q.includes('duolingo') ||
+    q.includes('level') ||
+    q.includes('cấp độ') ||
+    q.includes('cap do') ||
+    q.includes('màn chơi') ||
+    q.includes('man choi') ||
+    q.includes('mục tiêu ngày') ||
+    q.includes('muc tieu ngay')
+  ) {
+    return 'Mẹo cày EXP & giữ Streak cùng Mèo Kỹ Sư: Lộ trình có 12 màn luyện tập chia làm 4 Chương (màn 3, 6, 9, 12 là Boss thưởng lớn). Đạt ≥ 95% chính xác hoặc giữ trọn Tim để nhận 3 sao! Hoàn thành màn chơi, bài học và Phòng Lab sẽ tích EXP tăng từ Lv.1 Tân binh 3.3V lên Lv.10 Kiến trúc sư Silicon, đồng thời tăng chuỗi ngày Streak. Bạn còn có thể dùng 100 EXP mua Khiên đóng băng (Streak Freeze) để tự động bảo vệ chuỗi nếu lỡ bận 1 ngày!';
+  }
+
+  // 2. Direct Code Snippet Requests
+  const codeReply = getCodeSnippetReply(q);
+  if (codeReply) {
+    return codeReply;
+  }
+
+  // 3. Specific Single-Pin Lookup powered directly by PINS (all 38 DevKitC V1 pins)
+  const pinLookup = findSinglePinQuery(q);
+  if (pinLookup?.pin) {
+    return formatPinInfoReply(pinLookup.pin);
+  }
+  if (pinLookup?.missingGpio !== undefined) {
+    return `Chân GPIO${pinLookup.missingGpio} không được đưa ra hàng rào chân trên bo ESP32-DevKitC V1 (38 chân). Bạn hãy ưu tiên các chân an toàn như GPIO4, GPIO13, GPIO16, GPIO17, GPIO18, GPIO19, GPIO21, GPIO22, GPIO23, GPIO27, GPIO32 hoặc GPIO33 nhé!`;
+  }
+
+  // 4. GPIO6-11 Flash pins
   if (
     q.includes('flash') ||
     q.includes('sd0') ||
@@ -1808,140 +2090,105 @@ export function getCatAssistantReply(query: string, contextRoute: AppRoute): str
     q.includes('sd2') ||
     q.includes('sd3') ||
     /\bcmd\b/.test(q) ||
-    /\bclk\b/.test(q) ||
-    /\b(?:gpio|chân|chan|pin)\s*(?:6|7|8|9|10|11)\b/.test(q)
+    /\bclk\b/.test(q)
   ) {
     return 'Cảnh báo đỏ! Nhóm chân GPIO6–GPIO11 (CLK, SD0, SD1, SD2, SD3, CMD) nối thẳng với bộ nhớ SPI Flash nội của ESP32-WROOM-32. Tuyệt đối KHÔNG dùng làm GPIO hay gắn linh kiện ngoài vì sẽ làm chip treo/crash ngay lập tức!';
   }
 
-  // 2. DAC pins (GPIO25 / GPIO26)
-  if (
-    /\bdac\d?\b/.test(q) ||
-    q.includes('dacwrite') ||
-    q.includes('âm thanh') ||
-    q.includes('am thanh') ||
-    /\b(?:gpio|chân|chan|pin)\s*(?:25|26)\b/.test(q)
-  ) {
-    return 'ESP32 có 2 bộ DAC 8-bit thực thụ là GPIO25 (DAC1) và GPIO26 (DAC2), xuất điện áp tương tự 0–3.3V bằng hàm dacWrite(pin, 0..255). Lưu ý: chức năng ADC2 trên hai chân này bị khóa khi bật Wi-Fi, nhưng dacWrite() và I/O số vẫn chạy bình thường!';
+  // 5. DAC pins (GPIO25 / GPIO26)
+  if (/\bdac\d?\b/.test(q) || q.includes('dacwrite') || q.includes('âm thanh') || q.includes('am thanh')) {
+    return 'ESP32 có 2 bộ DAC 8-bit thực thụ là GPIO25 (DAC1) và GPIO26 (DAC2), xuất điện áp tương tự 0–3.3V bằng hàm `dacWrite(pin, 0..255)`. Lưu ý: chức năng ADC2 trên hai chân này bị khóa khi bật Wi-Fi, nhưng `dacWrite()` và I/O số vẫn chạy bình thường!';
   }
 
-  // 3. Capacitive Touch pins
+  // 6. Capacitive Touch pins
   if (q.includes('touch') || q.includes('chạm') || q.includes('cham') || q.includes('cảm ứng') || q.includes('cam ung')) {
-    return 'ESP32 có 10 kênh cảm biến chạm điện dung (Touch0–Touch9) trên GPIO4, 0, 2, 15, 13, 12, 14, 27, 33, 32, đọc bằng touchRead(pin) (giá trị giảm khi chạm tay). Nên ưu tiên GPIO32, 33, 27, 13, 4 để tránh chạm chân Strapping!';
+    return 'ESP32 có 10 kênh cảm biến chạm điện dung (Touch0–Touch9) trên GPIO4, 0, 2, 15, 13, 12, 14, 27, 33, 32, đọc bằng `touchRead(pin)` (giá trị giảm khi chạm tay). Nên ưu tiên GPIO32, 33, 27, 13, 4 để tránh chạm chân Strapping!';
   }
 
-  // 4. Input-only GPIO34-39 & Pull-up
+  // 7. Input-only GPIO34-39 & Pull-up
   if (
-    /\b(?:gpio|chân|chan|pin)?\s*(?:34|35|36|39)\b/.test(q) ||
-    /\b(?:vp|vn)\b/.test(q) ||
     q.includes('input-only') ||
     q.includes('input only') ||
     q.includes('pullup') ||
     q.includes('nút bấm') ||
     q.includes('nut bam')
   ) {
-    return 'Lưu ý: GPIO34, 35, 36 (VP) và 39 (VN) là các chân chỉ đọc (Input-Only): không thể xuất OUTPUT/PWM và KHÔNG có điện trở kéo nội INPUT_PULLUP/INPUT_PULLDOWN. Nếu làm nút bấm dùng kéo nội, hãy chọn GPIO4, GPIO13, GPIO27 hoặc GPIO32 nhé!';
+    return 'Lưu ý: GPIO34, 35, 36 (VP) và 39 (VN) là các chân chỉ đọc (Input-Only): không thể xuất OUTPUT/PWM và KHÔNG có điện trở kéo nội `INPUT_PULLUP`/`INPUT_PULLDOWN`. Nếu làm nút bấm dùng kéo nội, hãy chọn GPIO4, GPIO13, GPIO27 hoặc GPIO32 nhé!';
   }
 
-  // 5. Strapping pins (GPIO0, 2, 5, 12, 15)
-  if (
-    q.includes('strapping') ||
-    q.includes('boot') ||
-    q.includes('mtdi') ||
-    q.includes('mtdo') ||
-    q.includes('lỗi nạp') ||
-    q.includes('loi nap') ||
-    (/\b(?:gpio|chân|chan|pin)\s*(?:0|2|5|12|15)\b/.test(q) &&
-      !/\b(?:v?spi|hspi)\b/.test(q) &&
-      !q.includes('webserver') &&
-      !q.includes('220') &&
-      !q.includes('điện trở') &&
-      !q.includes('dien tro'))
-  ) {
+  // 8. Strapping pins (GPIO0, 2, 5, 12, 15)
+  if (q.includes('strapping') || q.includes('boot')) {
     return '5 chân Strapping cần chú ý lúc cấp nguồn/reset: GPIO0 (kéo LOW sẽ vào chế độ nạp firmware), GPIO2 (phải LOW/thả nổi khi nạp UART), GPIO12 (nếu kéo HIGH lúc boot sẽ chọn sai Flash 1.8V gây lỗi khởi động!), GPIO5 và GPIO15 (ảnh hưởng timing/log ROM). Tránh ép mức sai lên các chân này khi khởi động!';
   }
 
-  // 6. ADC1 vs ADC2
+  // 9. ADC1 vs ADC2
   if (q.includes('adc') || q.includes('analog') || q.includes('biến trở') || q.includes('bien tro')) {
     return 'ESP32 có ADC 12-bit (0–4095). Luôn ưu tiên ADC1 (GPIO32, 33, 34, 35, 36, 39) vì bộ ADC2 (GPIO0, 2, 4, 12–15, 25–27) dùng chung phần cứng với khối RF và sẽ báo lỗi khi bạn bật Wi-Fi!';
   }
 
-  // 7. Servo SG90 (check before generic PWM)
+  // 10. Servo SG90 (check before generic PWM)
   if (q.includes('servo') || q.includes('sg90')) {
-    return 'Servo SG90 dùng xung PWM tần số 50 Hz (chu kỳ 20ms) với độ phân giải 16-bit: ledcAttach(18, 50, 16) — duty ~1638 (0°), ~4915 (90°), ~8192 (180°). Quan trọng: cấp nguồn 5V từ chân VIN (không lấy từ 3V3) và nối chung GND với ESP32!';
+    return 'Servo SG90 dùng xung PWM tần số 50 Hz (chu kỳ 20ms) với độ phân giải 16-bit: `ledcAttach(18, 50, 16)` — duty ~1638 (0°), ~4915 (90°), ~8192 (180°). Quan trọng: cấp nguồn 5V từ chân VIN (không lấy từ 3V3) và nối chung GND với ESP32!';
   }
 
-  // 8. PWM / LEDC
+  // 11. PWM / LEDC
   if (q.includes('pwm') || q.includes('ledc') || q.includes('duty') || q.includes('độ sáng') || q.includes('do sang')) {
-    return 'Với ESP32 Arduino Core 3.x, dùng bộ LEDC 16 kênh phần cứng bằng ledcAttach(pin, freq, bits) rồi gọi ledcWrite(pin, duty). Đèn LED dùng tốt ở 5000 Hz / 8-bit (0–255), còn Servo SG90 dùng 50 Hz / 16-bit.';
+    return 'Với ESP32 Arduino Core 3.x, dùng bộ LEDC 16 kênh phần cứng bằng `ledcAttach(pin, freq, bits)` rồi gọi `ledcWrite(pin, duty)`. Đèn LED dùng tốt ở 5000 Hz / 8-bit (0–255), còn Servo SG90 dùng 50 Hz / 16-bit.';
   }
 
-  // 9. I2C / OLED
+  // 12. I2C / OLED
   if (
     q.includes('i2c') ||
     q.includes('oled') ||
     q.includes('ssd1306') ||
     q.includes('bme280') ||
-    q.includes('0x3c') ||
-    q.includes('0x3d') ||
     /\bsda\b/.test(q) ||
-    /\bscl\b/.test(q) ||
-    /\b(?:gpio|chân|chan|pin)?\s*(?:21|22)\b/.test(q)
+    /\bscl\b/.test(q)
   ) {
-    return 'Chân I2C mặc định trên ESP32 là GPIO21 (SDA) và GPIO22 (SCL) qua Wire.begin(21, 22). Nếu màn hình OLED không lên hình, hãy chạy I2C Scanner để kiểm tra đúng địa chỉ 0x3C hay 0x3D và chắc chắn đang cấp nguồn 3.3V ổn định!';
+    return 'Chân I2C mặc định trên ESP32 là GPIO21 (SDA) và GPIO22 (SCL) qua `Wire.begin(21, 22)`. Nếu màn hình OLED không lên hình, hãy chạy I2C Scanner để kiểm tra đúng địa chỉ `0x3C` hay `0x3D` và chắc chắn đang cấp nguồn 3.3V ổn định!';
   }
 
-  // 10. SPI / VSPI
+  // 13. SPI / VSPI
   if (
     /\b(?:v?spi|hspi)\b/.test(q) ||
     q.includes('tft') ||
     q.includes('microsd') ||
     q.includes('thẻ nhớ') ||
     q.includes('the nho') ||
-    /\b(?:mosi|miso|sck)\b/.test(q) ||
-    /\b(?:gpio|chân|chan|pin)\s*(?:18|19|23)\b/.test(q)
+    /\b(?:mosi|miso|sck)\b/.test(q)
   ) {
-    return 'Hãy ưu tiên bus VSPI tốc độ cao: GPIO18 (SCK), GPIO19 (MISO), GPIO23 (MOSI) và GPIO5 (CS) qua SPI.begin(18, 19, 23, 5). Nếu gắn nhiều module SPI cùng lúc, mỗi module phải có một chân CS riêng!';
+    return 'Hãy ưu tiên bus VSPI tốc độ cao: GPIO18 (SCK), GPIO19 (MISO), GPIO23 (MOSI) và GPIO5 (CS) qua `SPI.begin(18, 19, 23, 5)`. Nếu gắn nhiều module SPI cùng lúc, mỗi module phải có một chân CS riêng!';
   }
 
-  // 11. UART2 / Serial
-  if (
-    q.includes('uart') ||
-    q.includes('serial') ||
-    q.includes('gps') ||
-    q.includes('rs485') ||
-    /\b(?:rx0|tx0|rx2|tx2)\b/.test(q) ||
-    /\b(?:gpio|chân|chan|pin)\s*(?:1|3|16|17)\b/.test(q)
-  ) {
-    return 'Giữ nguyên UART0 (GPIO1 TX0 / GPIO3 RX0) cho nạp code & Serial Monitor (115200 bps). Khi nối GPS, SIM hay RS485, hãy dùng Serial2.begin(9600, SERIAL_8N1, 16, 17) đấu chéo TX↔RX — và nhớ chia áp xuống 3.3V nếu thiết bị ngoài xuất 5V TX!';
+  // 14. UART2 / Serial
+  if (q.includes('uart') || q.includes('serial') || q.includes('gps') || q.includes('rs485')) {
+    return 'Giữ nguyên UART0 (GPIO1 TX0 / GPIO3 RX0) cho nạp code & Serial Monitor (115200 bps). Khi nối GPS, SIM hay RS485, hãy dùng `Serial2.begin(9600, SERIAL_8N1, 16, 17)` đấu chéo TX↔RX — và nhớ chia áp xuống 3.3V nếu thiết bị ngoài xuất 5V TX!';
   }
 
-  // 12. DHT22
+  // 15. DHT22
   if (q.includes('dht') || q.includes('nhiệt') || q.includes('nhiet') || q.includes('độ ẩm') || q.includes('do am')) {
     return 'Cảm biến DHT22 nối DATA vào GPIO4, VCC vào 3V3, GND vào GND. Nếu dùng loại cảm biến trần 4 chân, nhớ mắc thêm điện trở kéo lên 10kΩ từ DATA lên 3.3V và đọc cách nhau tối thiểu 2 giây (2000ms) để tránh trả về NaN!';
   }
 
-  // 13. WebServer (check before generic wifi)
+  // 16. WebServer (check before generic wifi)
   if (q.includes('webserver') || q.includes('web server') || q.includes('http') || q.includes('port 80') || q.includes('handleclient')) {
-    return 'Thư viện WebServer(80) cho phép điều khiển ESP32 qua trình duyệt trong mạng LAN không cần Internet. Nhớ gọi server.handleClient() liên tục trong loop() và tránh dùng delay() dài để trang web phản hồi tức thì!';
+    return 'Thư viện `WebServer(80)` cho phép điều khiển ESP32 qua trình duyệt trong mạng LAN không cần Internet. Nhớ gọi `server.handleClient()` liên tục trong `loop()` và tránh dùng `delay()` dài để trang web phản hồi tức thì!';
   }
 
-  // 14. MQTT
+  // 17. MQTT
   if (q.includes('mqtt') || q.includes('broker') || q.includes('pubsub') || q.includes('1883') || q.includes('millis')) {
-    return 'MQTT chạy mặc định qua cổng 1883, rất nhẹ cho telemetry IoT. Khi dùng PubSubClient, hãy thay delay(5000) bằng bộ đếm millis() để client.loop() chạy liên tục, giữ gói tin Keep-Alive không bị rớt kết nối!';
+    return 'MQTT chạy mặc định qua cổng 1883, rất nhẹ cho telemetry IoT. Khi dùng `PubSubClient`, hãy thay `delay(5000)` bằng bộ đếm `millis()` để `client.loop()` chạy liên tục, giữ gói tin Keep-Alive không bị rớt kết nối!';
   }
 
-  // 15. Wi-Fi & Brownout
-  if (q.includes('wifi') || q.includes('wi-fi') || q.includes('brownout') || q.includes('2.4') || q.includes('sụt áp') || q.includes('sut ap') || q.includes('reset')) {
-    return 'ESP32-WROOM-32 chỉ hỗ trợ Wi-Fi 2.4 GHz (không bắt được 5 GHz). Lúc khởi tạo RF dòng đỉnh đạt 250–350mA: nếu nguồn yếu dưới 500mA hoặc cáp USB kém sẽ kích hoạt Brownout Detector tự reset. Hãy dùng nguồn ổn định và bật WiFi.setAutoReconnect(true)!';
+  // 18. Wi-Fi
+  if (q.includes('wifi') || q.includes('wi-fi') || q.includes('2.4') || q.includes('reset')) {
+    return 'ESP32-WROOM-32 chỉ hỗ trợ Wi-Fi 2.4 GHz (không bắt được 5 GHz). Lúc khởi tạo RF dòng đỉnh đạt 250–350mA: nếu nguồn yếu dưới 500mA hoặc cáp USB kém sẽ kích hoạt Brownout Detector tự reset. Hãy dùng nguồn ổn định và bật `WiFi.setAutoReconnect(true)`!';
   }
 
-  // 16. 3.3V Protection, LED Resistor, Power pins
+  // 19. 3.3V Protection, LED Resistor, Power
   if (
     q.includes('3.3v') ||
-    q.includes('3v3') ||
     q.includes('5v') ||
-    q.includes('vin') ||
     q.includes('điện trở') ||
     q.includes('dien tro') ||
     q.includes('220') ||
@@ -1954,16 +2201,17 @@ export function getCatAssistantReply(query: string, contextRoute: AppRoute): str
   }
 
   if (contextRoute === 'pinout') {
-    return 'Mình gợi ý bạn chạm trực tiếp vào từng chân trên sơ đồ 38 chân DevKitC V1 để xem mức an toàn (An toàn / Thận trọng / Tránh dùng Flash), ADC1 vs ADC2 và Strapping Pin nhé!';
+    return 'Mình gợi ý bạn chạm trực tiếp vào bất kỳ chân nào trên sơ đồ 38 chân DevKitC V1 hoặc gõ tên chân (ví dụ "GPIO12", "GPIO34", "VIN", "3V3") để xem mức an toàn, chức năng và mẫu code ngay nhé!';
   }
   if (contextRoute === 'lab') {
-    return 'Nhớ kiểm tra nguồn 3.3V, nối chung GND giữa ESP32 với cảm biến và thử chạy mô phỏng Serial Monitor trước khi nạp code thật nhé!';
+    return 'Nhớ kiểm tra nguồn 3.3V, nối chung GND giữa ESP32 với cảm biến và thử chạy mô phỏng Serial Monitor để nhận thêm EXP trước khi nạp code thật nhé!';
   }
   if (contextRoute === 'lesson') {
     return 'Bạn thử tương tác với mô phỏng trong tab Nguyên lý, trả lời câu hỏi kiểm tra nhanh, rồi chuyển sang tab Đấu dây để kiểm từng màu dây nối nhé!';
   }
   if (contextRoute === 'quiz') {
-    return 'Mẹo làm Quiz: luôn nhớ ADC1 (32–39) chạy được cùng Wi-Fi, GPIO6–11 dành cho Flash nội, và 5 chân Strapping là 0, 2, 5, 12, 15!';
+    return 'Mẹo chinh phục các màn luyện tập & Quiz: luôn nhớ ADC1 (32–39) chạy cùng Wi-Fi, GPIO6–11 dành cho Flash nội, 5 chân Strapping là 0, 2, 5, 12, 15, và Arduino Core 3.x dùng `ledcAttach()`!';
   }
-  return `Mình đã ghi nhận câu hỏi "${query}". Bạn có thể hỏi mình về chân Flash GPIO6–11, ADC1/ADC2, Strapping Pin, DAC 25/26, PWM/Servo, I2C/SPI/UART2, DHT22, Wi-Fi Brownout hoặc MQTT nhé!`;
+  return `Mình đã sẵn sàng hỗ trợ về "${query}"! Bạn có thể hỏi mình tra cứu bất kỳ chân nào (GPIO0–GPIO39, 3V3, VIN, EN, GND), xin code mẫu Arduino Core 3.x, gỡ lỗi Brownout / DHT22 NaN / OLED 0x3C / boot fail, hoặc mẹo cày EXP & giữ Streak nhé!`;
 }
+

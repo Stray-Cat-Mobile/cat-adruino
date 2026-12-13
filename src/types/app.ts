@@ -159,12 +159,118 @@ export interface UserSettings {
   syncEnabled: boolean;
 }
 
+export type PracticeExerciseType =
+  | 'mcq'
+  | 'code-fill'
+  | 'match-pairs'
+  | 'true-false'
+  | 'pin-pick';
+
+export interface McqExercise {
+  id: string;
+  type: 'mcq';
+  prompt: string;
+  codeSnippet?: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  xp?: number;
+}
+
+export interface CodeFillExercise {
+  id: string;
+  type: 'code-fill';
+  prompt: string;
+  templateLines: string[];
+  blanks: string[];
+  wordBank: string[];
+  explanation: string;
+  xp?: number;
+}
+
+export interface MatchPairItem {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface MatchPairsExercise {
+  id: string;
+  type: 'match-pairs';
+  prompt: string;
+  pairs: MatchPairItem[];
+  explanation: string;
+  xp?: number;
+}
+
+export interface TrueFalseExercise {
+  id: string;
+  type: 'true-false';
+  prompt: string;
+  statement: string;
+  isTrue: boolean;
+  explanation: string;
+  xp?: number;
+}
+
+export interface PinPickExercise {
+  id: string;
+  type: 'pin-pick';
+  prompt: string;
+  scenario: string;
+  candidatePins: string[];
+  correctPin: string;
+  explanation: string;
+  xp?: number;
+}
+
+export type PracticeExercise =
+  | McqExercise
+  | CodeFillExercise
+  | MatchPairsExercise
+  | TrueFalseExercise
+  | PinPickExercise;
+
+export interface PracticeStage {
+  id: string;
+  stageNumber: number;
+  unitNumber: number;
+  unitTitle: string;
+  title: string;
+  subtitle: string;
+  icon: string;
+  isBoss?: boolean;
+  xpReward: number;
+  relatedLessonId?: string;
+  exercises: PracticeExercise[];
+}
+
+export interface StageProgressRecord {
+  stageId: string;
+  stars: 1 | 2 | 3;
+  bestAccuracy: number;
+  attempts: number;
+  bestXp: number;
+  completedAt: string;
+}
+
+export type DailyXpGoalOption = 50 | 100 | 150;
+
 export interface PersistedProgress {
   completedLessonIds: string[];
   bookmarkedLessonIds: string[];
   checkedWiresByLesson: Record<string, string[]>;
   passedCheckpointIds: string[];
   streakDays: number;
+  longestStreak: number;
+  lastActiveDate: string;
+  activityDates: string[];
+  streakFreezes: number;
+  xp: number;
+  dailyXp: number;
+  dailyXpGoal: number;
+  dailyXpDate: string;
+  completedStages: Record<string, StageProgressRecord>;
   quizzesCompleted: number;
   quizHistory: QuizAttempt[];
   labRuns: LabRunRecord[];
@@ -187,5 +293,8 @@ export interface ServerHealth {
   dbConnected: boolean;
   aiConfigured: boolean;
   aiModel: string;
+  aiLabel?: string;
+  aiMode?: 'gemini' | 'local-ai';
   version: string;
 }
+

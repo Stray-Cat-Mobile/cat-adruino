@@ -11,10 +11,14 @@ import {
   explainCode,
   generateCatReply,
   generateQuizQuestions,
-  getConfiguredGeminiModel,
-  isGeminiConfigured,
+  getAiStatus,
 } from './geminiService.ts';
-import type { AppStore, ProgressPatch } from './store.ts';
+import {
+  parseDateKeyToUtcMs,
+  StoreValidationError,
+  type AppStore,
+  type ProgressPatch,
+} from './store.ts';
 
 const DEFAULT_SESSION_ID = 'default-learner';
 const API_VERSION = '1.0.0';
@@ -68,12 +72,15 @@ export function extractSessionId(req: Request): string {
 }
 
 function buildHealth(store: AppStore, overrideKey?: string, overrideModel?: string): ServerHealth {
+  const aiStatus = getAiStatus(overrideKey, overrideModel);
   return {
     ok: true,
     dbType: store.dbType,
     dbConnected: store.isConnected(),
-    aiConfigured: isGeminiConfigured(overrideKey),
-    aiModel: getConfiguredGeminiModel(overrideModel),
+    aiConfigured: aiStatus.aiConfigured,
+    aiModel: aiStatus.aiModel,
+    aiMode: aiStatus.aiMode,
+    aiLabel: aiStatus.aiConfigured ? 'Gemini AI' : 'Mèo AI Nội bộ',
     version: API_VERSION,
   };
 }
@@ -82,7 +89,13 @@ function asyncHandler(
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ): RequestHandler {
   return (req, res, next) => {
-    void fn(req, res, next).catch(next);
+    void fn(req, res, next).catch((error: unknown) => {
+      if (error instanceof StoreValidationError) {
+        res.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      next(error);
+    });
   };
 }
 
@@ -206,6 +219,87 @@ export function createApiRouter(store: AppStore): Router {
         createdAt: typeof body.createdAt === 'string' ? body.createdAt : undefined,
       });
 
+      res.json({ progress });
+    }),
+  );
+
+  router.post(
+    '/practice/stage-complete',
+    asyncHandler(async (req, res) => {
+      const sessionId = extractSessionId(req);
+      const body = isPlainObject(req.body) ? req.body : {};
+
+      const stageId = typeof body.stageId === 'string' ? body.stageId.trim() : '';
+      if (!stageId) {
+        res.status(400).json({ error: 'stageId là bắt buộc' });
+        return;
+      }
+
+      const rawStars = Number(body.stars);
+      if (
+        body.stars === undefined ||
+        body.stars === null ||
+        typeof body.stars === 'boolean' ||
+        !Number.isFinite(rawStars) ||
+        !Number.isInteger(rawStars) ||
+        rawStars < 1 ||
+        rawStars > 3
+      ) {
+        res.status(400).json({ error: 'stars phải là số nguyên từ 1 đến 3' });
+        return;
+      }
+
+      const rawAccuracy = Number(body.accuracy);
+      if (
+        body.accuracy === undefined ||
+        body.accuracy === null ||
+        typeof body.accuracy === 'boolean' ||
+        !Number.isFinite(rawAccuracy) ||
+        rawAccuracy < 0 ||
+        rawAccuracy > 100
+      ) {
+        res.status(400).json({ error: 'accuracy phải nằm trong khoảng 0 đến 100' });
+        return;
+      }
+
+      const rawXpEarned = Number(body.xpEarned);
+      if (
+        body.xpEarned === undefined ||
+        body.xpEarned === null ||
+        typeof body.xpEarned === 'boolean' ||
+        !Number.isFinite(rawXpEarned) ||
+        rawXpEarned < 0
+      ) {
+        res.status(400).json({ error: 'xpEarned phải là số không âm' });
+        return;
+      }
+
+      let dateKey: string | undefined;
+      if (body.dateKey !== undefined && body.dateKey !== null && body.dateKey !== '') {
+        if (typeof body.dateKey !== 'string' || parseDateKeyToUtcMs(body.dateKey) === null) {
+          res.status(400).json({ error: 'dateKey phải có định dạng YYYY-MM-DD hợp lệ' });
+          return;
+        }
+        dateKey = body.dateKey.trim();
+      }
+
+      const progress = await store.recordStageComplete(sessionId, {
+        stageId,
+        stars: rawStars,
+        accuracy: rawAccuracy,
+        xpEarned: rawXpEarned,
+        dateKey,
+      });
+
+      res.json({ progress });
+    }),
+  );
+
+  router.post(
+    '/streak/buy-freeze',
+    asyncHandler(async (req, res) => {
+      const sessionId = extractSessionId(req);
+      const progress = await store.buyStreakFreeze(sessionId);
       res.json({ progress });
     }),
   );

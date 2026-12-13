@@ -9,6 +9,9 @@ export interface CatAssistantProps {
   selectedPinName?: string;
   messages: ChatMessage[];
   aiConfigured: boolean;
+  aiLabel?: string;
+  externalPrompt?: { id: number; text: string } | null;
+  onExternalPromptConsumed?: () => void;
   onSendMessage: (query: string) => Promise<void>;
   onClearMessages: () => Promise<void>;
 }
@@ -46,16 +49,16 @@ const CONTEXT_CONFIG: Record<
     quickPrompts: ['Trở kéo lên DHT22?', 'Địa chỉ OLED 0x3C?'],
   },
   quiz: {
-    subtitle: 'Ôn tập cùng Mèo Kỹ Sư',
+    subtitle: 'Luyện tập cùng Mèo Kỹ Sư',
     greeting:
-      'Meow! Có câu hỏi nào về `ADC1` vs `ADC2`, `LEDC PWM` hay nhóm chân `GPIO6–11` làm bạn phân vân không?',
-    placeholder: 'Hỏi gợi ý ôn tập...',
+      'Meow! Đang chinh phục 12 màn luyện tập à? Hỏi mình về `ADC1` vs `ADC2`, `ledcAttach()`, nhóm Flash `GPIO6–11` hay mẹo giữ `Streak` nhé!',
+    placeholder: 'Hỏi gợi ý luyện tập...',
     quickPrompts: ['ADC1 khác gì ADC2?', 'Strapping pin gồm chân nào?'],
   },
   profile: {
     subtitle: 'Trợ lý Mèo Kỹ Sư AI',
     greeting:
-      'Meow! Bạn có thể gắn `Gemini API Key` trong Hồ sơ để mở khóa trả lời AI chuyên sâu hoặc dùng chế độ `Offline` bất cứ lúc nào!',
+      'Meow! Trợ lý Mèo Kỹ Sư đã sẵn sàng 24/7. Hỏi mình tra cứu bất kỳ chân `GPIO0–39`, sửa lỗi `Brownout` / `DHT22 NaN`, hoặc mẹo tích `EXP` & giữ chuỗi `Streak` nhé!',
     placeholder: 'Hỏi Mèo Kỹ Sư...',
     quickPrompts: ['Chân nào dùng làm DAC?', 'Cách tránh lỗi Brownout Wi-Fi?'],
   },
@@ -110,6 +113,9 @@ export function CatAssistant({
   selectedPinName,
   messages,
   aiConfigured,
+  aiLabel,
+  externalPrompt,
+  onExternalPromptConsumed,
   onSendMessage,
   onClearMessages,
 }: CatAssistantProps) {
@@ -119,6 +125,11 @@ export function CatAssistant({
   const [isSending, setIsSending] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastExternalPromptIdRef = useRef<number | null>(null);
+  const onSendMessageRef = useRef(onSendMessage);
+  onSendMessageRef.current = onSendMessage;
+  const onExternalPromptConsumedRef = useRef(onExternalPromptConsumed);
+  onExternalPromptConsumedRef.current = onExternalPromptConsumed;
 
   const quickPrompts = useMemo(() => {
     const base = [...ctx.quickPrompts];
@@ -148,16 +159,36 @@ export function CatAssistant({
         return m.mode;
       }
     }
-    return aiConfigured ? 'gemini' : 'offline';
-  }, [messages, aiConfigured]);
+    return null;
+  }, [messages]);
 
-  const isGeminiMode = aiConfigured || latestAssistantMode === 'gemini';
+  const labelIndicatesGemini = Boolean(aiLabel && /gemini/i.test(aiLabel));
+  const isGeminiMode =
+    latestAssistantMode === 'gemini' ||
+    (latestAssistantMode !== 'offline' && (aiLabel ? labelIndicatesGemini : aiConfigured));
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, open, isSending]);
+
+  useEffect(() => {
+    if (!externalPrompt || lastExternalPromptIdRef.current === externalPrompt.id) {
+      return;
+    }
+    const text = externalPrompt.text.trim();
+    lastExternalPromptIdRef.current = externalPrompt.id;
+    setOpen(true);
+    onExternalPromptConsumedRef.current?.();
+    if (!text) {
+      return;
+    }
+    setIsSending(true);
+    void onSendMessageRef.current(text).finally(() => {
+      setIsSending(false);
+    });
+  }, [externalPrompt]);
 
   const sendQuery = async (text: string) => {
     const trimmed = text.trim();
@@ -212,10 +243,10 @@ export function CatAssistant({
                     className={`font-code text-code-sm px-1.5 py-0.5 rounded-sm shrink-0 ${
                       isGeminiMode
                         ? 'bg-success-container text-on-success-container'
-                        : 'bg-light-surface-container-low dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant'
+                        : 'bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border border-light-tertiary/30 dark:border-dark-tertiary/30'
                     }`}
                   >
-                    {isGeminiMode ? 'Gemini AI' : 'Offline'}
+                    {isGeminiMode ? 'Gemini AI' : 'Mèo AI · Sẵn sàng'}
                   </span>
                 </div>
                 <span className="font-label text-label-sm text-light-primary dark:text-dark-primary truncate">
@@ -340,12 +371,10 @@ export function CatAssistant({
           alt="Mèo Kỹ Sư AI 3D"
           className="w-full h-full object-cover"
         />
-        {isGeminiMode && (
-          <span
-            title="Gemini AI sẵn sàng"
-            className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-success border-2 border-light-surface-container-lowest dark:border-dark-surface-container-lowest"
-          />
-        )}
+        <span
+          title={isGeminiMode ? 'Gemini AI sẵn sàng' : 'Mèo AI sẵn sàng 24/7'}
+          className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-success border-2 border-light-surface-container-lowest dark:border-dark-surface-container-lowest"
+        />
       </button>
     </div>
   );

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CatAssistant } from './components/CatAssistant';
-import { DailyQuizView } from './components/DailyQuizView';
 import { LessonDetailView } from './components/LessonDetailView';
 import { ResilientImage } from './components/MascotImage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { PinoutView } from './components/PinoutView';
+import { PracticeArenaView } from './components/PracticeArenaView';
 import { PracticeLabView } from './components/PracticeLabView';
 import { ProfileView } from './components/ProfileView';
 import { RoadmapView } from './components/RoadmapView';
@@ -15,9 +15,12 @@ import {
   getCatAssistantReply,
 } from './data/esp32Data';
 import {
+  ApiError,
   bootstrapSession,
+  buyStreakFreezeOnServer,
   clearAiChat,
   explainSketchWithAi,
+  fetchHealth,
   generateAiQuiz,
   isIosAppProtocol,
   recordLabRunOnServer,
@@ -25,13 +28,23 @@ import {
   saveProgressToServer,
   sendAiChat,
   submitQuizAttempt,
+  submitStageCompletion,
   syncThemeToNative,
   triggerHaptic,
   type ProgressPatch,
 } from './lib/api';
+import {
+  MAX_ACTIVITY_DATES,
+  MAX_STREAK_FREEZES,
+  STREAK_FREEZE_COST_XP,
+  applyXpAndStreakReward,
+  getLocalDateKey,
+  type XpAndStreakRewardResult,
+} from './lib/gamification';
 import type {
   AppRoute,
   ChatMessage,
+  DailyXpGoalOption,
   LabRunRecord,
   LearningGoal,
   PersistedProgress,
@@ -39,6 +52,7 @@ import type {
   QuizQuestion,
   QuizTopic,
   ServerHealth,
+  StageProgressRecord,
   UserSettings,
 } from './types/app';
 
@@ -47,6 +61,16 @@ const CHAT_STORAGE_KEY = 'esp32lab-chat-v1';
 const THEME_STORAGE_KEY = 'esp32lab-theme';
 const MAX_HISTORY_ITEMS = 50;
 const MAX_CHAT_MESSAGES = 100;
+const DEFAULT_STREAK_FREEZES = 1;
+const DEFAULT_DAILY_XP_GOAL: DailyXpGoalOption = 50;
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+interface RewardToastState {
+  id: number;
+  primary: string;
+  secondary?: string;
+  tone: 'xp' | 'level' | 'streak' | 'shield';
+}
 
 function uniqueStrings(values: unknown): string[] {
   if (!Array.isArray(values)) return [];
@@ -71,6 +95,75 @@ function sanitizeGoal(goal: unknown): LearningGoal {
   return 'basics';
 }
 
+function sanitizeDateKey(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return DATE_KEY_PATTERN.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeActivityDates(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<string>();
+  for (const val of values) {
+    const valid = sanitizeDateKey(val);
+    if (valid) {
+      seen.add(valid);
+    }
+  }
+  return Array.from(seen).sort().slice(-MAX_ACTIVITY_DATES);
+}
+
+function sanitizeDailyXpGoal(value: unknown): DailyXpGoalOption {
+  if (value === 50 || value === 100 || value === 150) {
+    return value;
+  }
+  return DEFAULT_DAILY_XP_GOAL;
+}
+
+function sanitizeCompletedStages(raw: unknown): Record<string, StageProgressRecord> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const out: Record<string, StageProgressRecord> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const rec = val as Partial<StageProgressRecord>;
+    const stageId =
+      typeof rec.stageId === 'string' && rec.stageId.trim().length > 0
+        ? rec.stageId.trim()
+        : key.trim();
+    if (!stageId) continue;
+    const rawStars = typeof rec.stars === 'number' && Number.isFinite(rec.stars) ? Math.round(rec.stars) : 1;
+    const stars: 1 | 2 | 3 = rawStars >= 3 ? 3 : rawStars === 2 ? 2 : 1;
+    const bestAccuracy =
+      typeof rec.bestAccuracy === 'number' && Number.isFinite(rec.bestAccuracy)
+        ? Math.min(100, Math.max(0, Math.round(rec.bestAccuracy)))
+        : 0;
+    const attempts =
+      typeof rec.attempts === 'number' && Number.isFinite(rec.attempts)
+        ? Math.max(1, Math.floor(rec.attempts))
+        : 1;
+    const bestXp =
+      typeof rec.bestXp === 'number' && Number.isFinite(rec.bestXp)
+        ? Math.max(0, Math.floor(rec.bestXp))
+        : 0;
+    const completedAt =
+      typeof rec.completedAt === 'string' && !Number.isNaN(Date.parse(rec.completedAt))
+        ? rec.completedAt
+        : new Date().toISOString();
+
+    out[stageId] = {
+      stageId,
+      stars,
+      bestAccuracy,
+      attempts,
+      bestXp,
+      completedAt,
+    };
+  }
+  return out;
+}
+
 export function computeUnlockedAchievements(progress: {
   completedLessonIds: string[];
   passedCheckpointIds: string[];
@@ -78,14 +171,21 @@ export function computeUnlockedAchievements(progress: {
   quizHistory: QuizAttempt[];
   labRuns: LabRunRecord[];
   streakDays: number;
+  longestStreak?: number;
+  xp?: number;
+  completedStages?: Record<string, StageProgressRecord>;
 }): string[] {
   const completed = new Set(progress.completedLessonIds);
+  const completedStagesCount = progress.completedStages
+    ? Object.keys(progress.completedStages).length
+    : 0;
   const unlocked: string[] = [];
 
   if (
     progress.completedLessonIds.length >= 1 ||
     progress.labRuns.length >= 1 ||
-    progress.passedCheckpointIds.length >= 1
+    progress.passedCheckpointIds.length >= 1 ||
+    completedStagesCount >= 1
   ) {
     unlocked.push('first-spark');
   }
@@ -128,8 +228,16 @@ export function computeUnlockedAchievements(progress: {
     unlocked.push('iot-explorer');
   }
 
-  if (progress.streakDays >= 7) {
+  if (Math.max(progress.streakDays, progress.longestStreak ?? 0) >= 7) {
     unlocked.push('streak-7');
+  }
+
+  if (completedStagesCount >= 6) {
+    unlocked.push('stage-champion');
+  }
+
+  if ((progress.xp ?? 0) >= 500) {
+    unlocked.push('xp-500');
   }
 
   return unlocked;
@@ -162,6 +270,15 @@ function createDefaultProgress(settingsOverrides?: Partial<UserSettings>): Persi
     checkedWiresByLesson: {},
     passedCheckpointIds: [],
     streakDays: 0,
+    longestStreak: 0,
+    lastActiveDate: '',
+    activityDates: [],
+    streakFreezes: DEFAULT_STREAK_FREEZES,
+    xp: 0,
+    dailyXp: 0,
+    dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
+    dailyXpDate: '',
+    completedStages: {},
     quizzesCompleted: 0,
     quizHistory: [],
     labRuns: [],
@@ -231,15 +348,59 @@ function normalizeProgress(raw: Partial<PersistedProgress> | null | undefined): 
         }))
     : [];
 
+  const streakDays =
+    typeof raw.streakDays === 'number' && Number.isFinite(raw.streakDays)
+      ? Math.max(0, Math.floor(raw.streakDays))
+      : 0;
+  const longestStreak = Math.max(
+    streakDays,
+    typeof raw.longestStreak === 'number' && Number.isFinite(raw.longestStreak)
+      ? Math.max(0, Math.floor(raw.longestStreak))
+      : 0,
+  );
+
+  let activityDates = sanitizeActivityDates(raw.activityDates);
+  let lastActiveDate = sanitizeDateKey(raw.lastActiveDate);
+
+  if (!lastActiveDate && activityDates.length > 0) {
+    lastActiveDate = activityDates[activityDates.length - 1];
+  } else if (!lastActiveDate && streakDays > 0 && quizHistory.length > 0) {
+    const inferredDate = sanitizeDateKey(quizHistory[0].createdAt.slice(0, 10));
+    if (inferredDate) {
+      lastActiveDate = inferredDate;
+      activityDates = sanitizeActivityDates([...activityDates, inferredDate]);
+    }
+  }
+
+  const streakFreezes =
+    typeof raw.streakFreezes === 'number' && Number.isFinite(raw.streakFreezes)
+      ? Math.min(MAX_STREAK_FREEZES, Math.max(0, Math.floor(raw.streakFreezes)))
+      : DEFAULT_STREAK_FREEZES;
+  const xp =
+    typeof raw.xp === 'number' && Number.isFinite(raw.xp) ? Math.max(0, Math.floor(raw.xp)) : 0;
+  const dailyXp =
+    typeof raw.dailyXp === 'number' && Number.isFinite(raw.dailyXp)
+      ? Math.max(0, Math.floor(raw.dailyXp))
+      : 0;
+  const dailyXpGoal = sanitizeDailyXpGoal(raw.dailyXpGoal);
+  const dailyXpDate = sanitizeDateKey(raw.dailyXpDate);
+  const completedStages = sanitizeCompletedStages(raw.completedStages);
+
   const normalized: PersistedProgress = {
     completedLessonIds: uniqueStrings(raw.completedLessonIds),
     bookmarkedLessonIds: uniqueStrings(raw.bookmarkedLessonIds),
     checkedWiresByLesson,
     passedCheckpointIds: uniqueStrings(raw.passedCheckpointIds),
-    streakDays:
-      typeof raw.streakDays === 'number' && Number.isFinite(raw.streakDays)
-        ? Math.max(0, Math.floor(raw.streakDays))
-        : 0,
+    streakDays,
+    longestStreak,
+    lastActiveDate,
+    activityDates,
+    streakFreezes,
+    xp,
+    dailyXp,
+    dailyXpGoal,
+    dailyXpDate,
+    completedStages,
     quizzesCompleted:
       typeof raw.quizzesCompleted === 'number' && Number.isFinite(raw.quizzesCompleted)
         ? Math.max(0, Math.floor(raw.quizzesCompleted))
@@ -282,29 +443,6 @@ function loadLocalChat(): ChatMessage[] {
   } catch {
     return [];
   }
-}
-
-function computeNextStreakDays(current: PersistedProgress, attemptIso: string): number {
-  if (current.streakDays <= 0) {
-    return 1;
-  }
-  const previousAttempt = current.quizHistory[0];
-  if (!previousAttempt) {
-    return current.streakDays;
-  }
-  const prevDay = Date.parse(`${previousAttempt.createdAt.slice(0, 10)}T00:00:00.000Z`);
-  const nextDay = Date.parse(`${attemptIso.slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(prevDay) || Number.isNaN(nextDay)) {
-    return current.streakDays;
-  }
-  const diffDays = Math.round((nextDay - prevDay) / 86_400_000);
-  if (diffDays === 1) {
-    return current.streakDays + 1;
-  }
-  if (diffDays > 1) {
-    return 1;
-  }
-  return current.streakDays;
 }
 
 function generateLocalCodeExplanation(code: string, question?: string): string {
@@ -382,7 +520,7 @@ function generateLocalCodeExplanation(code: string, question?: string): string {
     );
   }
 
-  const lines = ['**Giải thích nhanh từ Mèo Kỹ Sư (Offline):**', ...highlights];
+  const lines = ['**Giải thích nhanh từ Mèo Kỹ Sư AI:**', ...highlights];
   if (warnings.length > 0) {
     lines.push('', ...warnings);
   }
@@ -418,6 +556,9 @@ function hasProgressData(p: PersistedProgress): boolean {
     p.bookmarkedLessonIds.length > 0 ||
     p.passedCheckpointIds.length > 0 ||
     Object.keys(p.checkedWiresByLesson).length > 0 ||
+    Object.keys(p.completedStages).length > 0 ||
+    p.activityDates.length > 0 ||
+    p.xp > 0 ||
     p.quizHistory.length > 0 ||
     p.labRuns.length > 0 ||
     p.quizzesCompleted > 0 ||
@@ -433,9 +574,6 @@ function mergeServerAndLocalProgress(
   const normalizedServer = normalizeProgress(serverProgress);
   const mergedSettings: UserSettings = {
     ...normalizedServer.settings,
-    // Express server deliberately strips customGeminiKey; preserve local key
-    customGeminiKey:
-      normalizedServer.settings.customGeminiKey || localProgress.settings.customGeminiKey,
     serverBaseUrl:
       localProgress.settings.serverBaseUrl || normalizedServer.settings.serverBaseUrl,
     syncEnabled: localProgress.settings.syncEnabled,
@@ -451,7 +589,9 @@ function makeOfflineHealth(settings: UserSettings): ServerHealth {
     ok: false,
     dbType: 'offline',
     dbConnected: false,
-    aiConfigured: Boolean(settings.customGeminiKey.trim()),
+    aiConfigured: true,
+    aiMode: 'local-ai',
+    aiLabel: 'Mèo AI',
     aiModel: settings.geminiModel || 'gemini-2.5-flash',
     version: 'offline',
   };
@@ -462,11 +602,17 @@ export default function App() {
   const [previousTab, setPreviousTab] = useState<AppRoute>('roadmap');
   const [selectedLessonId, setSelectedLessonId] = useState<string>('lesson-3');
   const [selectedPinName, setSelectedPinName] = useState<string>('GPIO2');
+  const [initialStageId, setInitialStageId] = useState<string | null>(null);
   const [progress, setProgress] = useState<PersistedProgress>(loadLocalProgress);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(loadLocalChat);
   const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [rewardToast, setRewardToast] = useState<RewardToastState | null>(null);
+  const [externalChatPrompt, setExternalChatPrompt] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
     () => !loadLocalProgress().settings.onboardingCompleted,
   );
@@ -481,6 +627,65 @@ export default function App() {
   const progressRef = useRef<PersistedProgress>(progress);
   progressRef.current = progress;
   const localMutatedBeforeBootstrapRef = useRef<boolean>(false);
+  const awardedLessonXpRef = useRef<Set<string>>(new Set(progress.completedLessonIds));
+  const toastTimerRef = useRef<number | null>(null);
+  const toastIdRef = useRef<number>(0);
+  const externalPromptIdRef = useRef<number>(0);
+
+  const showRewardToast = useCallback(
+    (primary: string, secondary?: string, tone: RewardToastState['tone'] = 'xp') => {
+      toastIdRef.current += 1;
+      setRewardToast({
+        id: toastIdRef.current,
+        primary,
+        secondary,
+        tone,
+      });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setRewardToast(null);
+      }, 2400);
+    },
+    [],
+  );
+
+  const announceXpAndStreakToast = useCallback(
+    (reward: XpAndStreakRewardResult, extraLabel?: string) => {
+      if (reward.xpGained <= 0 && !reward.streakIncreased && !reward.leveledUp) {
+        return;
+      }
+      const primary =
+        reward.xpGained > 0
+          ? `⚡ +${reward.xpGained} XP${extraLabel ? ` · ${extraLabel}` : ''}`
+          : extraLabel || '🔥 Cập nhật chuỗi học!';
+      let secondary: string | undefined;
+      let tone: RewardToastState['tone'] = 'xp';
+
+      if (reward.leveledUp) {
+        secondary = `🎉 Lên cấp Lv.${reward.newLevel}!`;
+        tone = 'level';
+      } else if (reward.usedFreeze) {
+        secondary = `🛡️ Khiên đã bảo vệ chuỗi ${reward.nextProgress.streakDays} ngày!`;
+        tone = 'shield';
+      } else if (reward.streakIncreased) {
+        secondary = `🔥 Chuỗi ${reward.nextProgress.streakDays} ngày liên tiếp!`;
+        tone = 'streak';
+      }
+
+      showRewardToast(primary, secondary, tone);
+    },
+    [showRewardToast],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Persist theme & sync with iOS native status bar
   useEffect(() => {
@@ -534,6 +739,15 @@ export default function App() {
               checkedWiresByLesson: localSnapshot.checkedWiresByLesson,
               passedCheckpointIds: localSnapshot.passedCheckpointIds,
               streakDays: localSnapshot.streakDays,
+              longestStreak: localSnapshot.longestStreak,
+              lastActiveDate: localSnapshot.lastActiveDate,
+              activityDates: localSnapshot.activityDates,
+              streakFreezes: localSnapshot.streakFreezes,
+              xp: localSnapshot.xp,
+              dailyXp: localSnapshot.dailyXp,
+              dailyXpGoal: localSnapshot.dailyXpGoal,
+              dailyXpDate: localSnapshot.dailyXpDate,
+              completedStages: localSnapshot.completedStages,
               quizzesCompleted: localSnapshot.quizzesCompleted,
               quizHistory: localSnapshot.quizHistory,
               labRuns: localSnapshot.labRuns,
@@ -544,6 +758,7 @@ export default function App() {
           setProgress((latest) => mergeServerAndLocalProgress(pushed, latest));
         } else if (!localMutatedBeforeBootstrapRef.current) {
           const merged = mergeServerAndLocalProgress(serverProg, progressRef.current);
+          merged.completedLessonIds.forEach((id) => awardedLessonXpRef.current.add(id));
           setProgress(merged);
           if (merged.settings.onboardingCompleted) {
             setOnboardingOpen(false);
@@ -570,12 +785,14 @@ export default function App() {
     [],
   );
 
-  // Initial session bootstrap
+  // Initial session bootstrap (or lightweight health probe if sync disabled)
   useEffect(() => {
     if (progressRef.current.settings.syncEnabled) {
       void runBootstrapSync();
     } else {
-      setServerHealth(makeOfflineHealth(progressRef.current.settings));
+      void fetchHealth(progressRef.current.settings.serverBaseUrl)
+        .then((health) => setServerHealth(health))
+        .catch(() => setServerHealth(makeOfflineHealth(progressRef.current.settings)));
     }
   }, [runBootstrapSync]);
 
@@ -613,32 +830,76 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleStartStage = (stageId?: string) => {
+    setInitialStageId(stageId ?? null);
+    handleNavigate('quiz');
+  };
+
+  const handleAskCat = useCallback((question: string) => {
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    externalPromptIdRef.current += 1;
+    setExternalChatPrompt({
+      id: externalPromptIdRef.current,
+      text: trimmed,
+    });
+  }, []);
+
   const handleToggleComplete = (lessonId: string) => {
     localMutatedBeforeBootstrapRef.current = true;
-    const prevList = progressRef.current.completedLessonIds;
+    const current = progressRef.current;
+    const prevList = current.completedLessonIds;
     const exists = prevList.includes(lessonId);
     const nextList = exists
       ? prevList.filter((id) => id !== lessonId)
       : [...prevList, lessonId];
-    const nextStreak =
-      !exists && progressRef.current.streakDays < 1 ? 1 : progressRef.current.streakDays;
 
+    const isFirstTimeCompletion = !exists && !awardedLessonXpRef.current.has(lessonId);
     triggerHaptic(exists ? 'light' : 'success');
 
-    setProgress((prev) => {
+    if (isFirstTimeCompletion) {
+      awardedLessonXpRef.current.add(lessonId);
+      const reward = applyXpAndStreakReward(
+        {
+          ...current,
+          completedLessonIds: nextList,
+        },
+        25,
+      );
       const updated: PersistedProgress = {
-        ...prev,
+        ...reward.nextProgress,
         completedLessonIds: nextList,
-        streakDays: nextStreak,
-        updatedAt: new Date().toISOString(),
       };
       updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
-      return updated;
-    });
+      progressRef.current = updated;
+      setProgress(updated);
+      announceXpAndStreakToast(reward, 'Hoàn thành bài học');
+
+      void syncPatchToServer({
+        completedLessonIds: nextList,
+        xp: updated.xp,
+        dailyXp: updated.dailyXp,
+        dailyXpDate: updated.dailyXpDate,
+        streakDays: updated.streakDays,
+        longestStreak: updated.longestStreak,
+        lastActiveDate: updated.lastActiveDate,
+        activityDates: updated.activityDates,
+        streakFreezes: updated.streakFreezes,
+      });
+      return;
+    }
+
+    const updated: PersistedProgress = {
+      ...current,
+      completedLessonIds: nextList,
+      updatedAt: new Date().toISOString(),
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
 
     void syncPatchToServer({
       completedLessonIds: nextList,
-      streakDays: nextStreak,
     });
   };
 
@@ -689,27 +950,240 @@ export default function App() {
 
   const handlePassCheckpoint = (lessonId: string) => {
     localMutatedBeforeBootstrapRef.current = true;
-    if (progressRef.current.passedCheckpointIds.includes(lessonId)) {
+    const current = progressRef.current;
+    if (current.passedCheckpointIds.includes(lessonId)) {
       return;
     }
-    const nextPassed = [...progressRef.current.passedCheckpointIds, lessonId];
+    const nextPassed = [...current.passedCheckpointIds, lessonId];
     triggerHaptic('success');
 
-    setProgress((prev) => {
-      const updated: PersistedProgress = {
-        ...prev,
+    const reward = applyXpAndStreakReward(
+      {
+        ...current,
         passedCheckpointIds: nextPassed,
-        streakDays: Math.max(prev.streakDays, 1),
-        updatedAt: new Date().toISOString(),
-      };
-      updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
-      return updated;
-    });
+      },
+      10,
+    );
+    const updated: PersistedProgress = {
+      ...reward.nextProgress,
+      passedCheckpointIds: nextPassed,
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
+    announceXpAndStreakToast(reward, 'Vượt câu kiểm tra');
 
     void syncPatchToServer({
       passedCheckpointIds: nextPassed,
-      streakDays: Math.max(progressRef.current.streakDays, 1),
+      xp: updated.xp,
+      dailyXp: updated.dailyXp,
+      dailyXpDate: updated.dailyXpDate,
+      streakDays: updated.streakDays,
+      longestStreak: updated.longestStreak,
+      lastActiveDate: updated.lastActiveDate,
+      activityDates: updated.activityDates,
+      streakFreezes: updated.streakFreezes,
     });
+  };
+
+  const handleStageComplete = (result: {
+    stageId: string;
+    stageNumber: number;
+    stageTitle: string;
+    stars: 1 | 2 | 3;
+    accuracy: number;
+    xpEarned: number;
+    heartsLeft: number;
+    maxCombo: number;
+  }): { leveledUp: boolean; newLevel: number; streakIncreased: boolean; usedFreeze: boolean } => {
+    localMutatedBeforeBootstrapRef.current = true;
+    const now = new Date();
+    const dateKey = getLocalDateKey(now);
+    const current = progressRef.current;
+
+    const prevStage = current.completedStages[result.stageId];
+    const nextStageRecord: StageProgressRecord = {
+      stageId: result.stageId,
+      stars: (prevStage ? Math.max(prevStage.stars, result.stars) : result.stars) as 1 | 2 | 3,
+      bestAccuracy: prevStage ? Math.max(prevStage.bestAccuracy, result.accuracy) : result.accuracy,
+      attempts: (prevStage?.attempts ?? 0) + 1,
+      bestXp: prevStage ? Math.max(prevStage.bestXp, result.xpEarned) : result.xpEarned,
+      completedAt: now.toISOString(),
+    };
+
+    const nextCompletedStages: Record<string, StageProgressRecord> = {
+      ...current.completedStages,
+      [result.stageId]: nextStageRecord,
+    };
+
+    const reward = applyXpAndStreakReward(
+      {
+        ...current,
+        completedStages: nextCompletedStages,
+      },
+      result.xpEarned,
+      now,
+    );
+
+    const updated: PersistedProgress = {
+      ...reward.nextProgress,
+      completedStages: nextCompletedStages,
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
+
+    triggerHaptic('success');
+    announceXpAndStreakToast(reward, `Màn ${result.stageNumber}`);
+
+    if (updated.settings.syncEnabled || isIosAppProtocol()) {
+      void submitStageCompletion(
+        {
+          stageId: result.stageId,
+          stars: result.stars,
+          accuracy: result.accuracy,
+          xpEarned: result.xpEarned,
+          dateKey,
+        },
+        updated.settings.serverBaseUrl,
+      )
+        .then((saved) => {
+          setProgress((curr) => mergeServerAndLocalProgress(saved, curr));
+          setLastSyncError(null);
+        })
+        .catch((error) => {
+          const msg = error instanceof Error ? error.message : 'Lỗi lưu kết quả màn luyện tập';
+          setLastSyncError(msg);
+        });
+    }
+
+    return {
+      leveledUp: reward.leveledUp,
+      newLevel: reward.newLevel,
+      streakIncreased: reward.streakIncreased,
+      usedFreeze: reward.usedFreeze,
+    };
+  };
+
+  const handleSpendXpForHearts = (cost: number): boolean => {
+    const safeCost = Number.isFinite(cost) ? Math.max(0, Math.floor(cost)) : 0;
+    const current = progressRef.current;
+    if (current.xp < safeCost) {
+      return false;
+    }
+
+    localMutatedBeforeBootstrapRef.current = true;
+    const nextXp = current.xp - safeCost;
+    const updated: PersistedProgress = {
+      ...current,
+      xp: nextXp,
+      updatedAt: new Date().toISOString(),
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
+    triggerHaptic('medium');
+    showRewardToast(`❤️ Đã hồi tim (-${safeCost} XP)`, undefined, 'xp');
+
+    void syncPatchToServer({ xp: nextXp });
+    return true;
+  };
+
+  const handleBuyStreakFreeze = async (): Promise<{ ok: boolean; message?: string }> => {
+    const current = progressRef.current;
+    if (current.streakFreezes >= MAX_STREAK_FREEZES) {
+      return {
+        ok: false,
+        message: `Bạn đã sở hữu tối đa ${MAX_STREAK_FREEZES} Khiên bảo vệ chuỗi!`,
+      };
+    }
+    if (current.xp < STREAK_FREEZE_COST_XP) {
+      return {
+        ok: false,
+        message: `Cần ${STREAK_FREEZE_COST_XP} EXP để đổi Khiên (hiện có ${current.xp} EXP).`,
+      };
+    }
+
+    localMutatedBeforeBootstrapRef.current = true;
+
+    const applyLocalFreezePurchase = (): { ok: boolean; message: string } => {
+      const latest = progressRef.current;
+      if (latest.streakFreezes >= MAX_STREAK_FREEZES) {
+        return {
+          ok: false,
+          message: `Bạn đã sở hữu tối đa ${MAX_STREAK_FREEZES} Khiên bảo vệ chuỗi!`,
+        };
+      }
+      if (latest.xp < STREAK_FREEZE_COST_XP) {
+        return {
+          ok: false,
+          message: `Cần ${STREAK_FREEZE_COST_XP} EXP để đổi Khiên (hiện có ${latest.xp} EXP).`,
+        };
+      }
+      const updated: PersistedProgress = {
+        ...latest,
+        xp: latest.xp - STREAK_FREEZE_COST_XP,
+        streakFreezes: Math.min(MAX_STREAK_FREEZES, latest.streakFreezes + 1),
+        updatedAt: new Date().toISOString(),
+      };
+      updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+      progressRef.current = updated;
+      setProgress(updated);
+      triggerHaptic('success');
+      showRewardToast(
+        '🛡️ +1 Khiên bảo vệ chuỗi',
+        `Đã dùng ${STREAK_FREEZE_COST_XP} EXP · Hiện có ${updated.streakFreezes} khiên`,
+        'shield',
+      );
+      return {
+        ok: true,
+        message: `Đã đổi thành công 1 Khiên bảo vệ chuỗi (-${STREAK_FREEZE_COST_XP} XP)!`,
+      };
+    };
+
+    if (current.settings.syncEnabled || isIosAppProtocol()) {
+      try {
+        const saved = await buyStreakFreezeOnServer(current.settings.serverBaseUrl);
+        setProgress((curr) => {
+          const merged = mergeServerAndLocalProgress(saved, curr);
+          progressRef.current = merged;
+          return merged;
+        });
+        setLastSyncError(null);
+        triggerHaptic('success');
+        showRewardToast(
+          '🛡️ +1 Khiên bảo vệ chuỗi',
+          `Đã dùng ${STREAK_FREEZE_COST_XP} EXP · Hiện có ${saved.streakFreezes} khiên`,
+          'shield',
+        );
+        return {
+          ok: true,
+          message: `Đã đổi thành công 1 Khiên bảo vệ chuỗi (-${STREAK_FREEZE_COST_XP} XP)!`,
+        };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400) {
+          return { ok: false, message: error.message };
+        }
+        // Network / offline fallback below
+      }
+    }
+
+    return applyLocalFreezePurchase();
+  };
+
+  const handleUpdateDailyXpGoal = (goal: DailyXpGoalOption) => {
+    localMutatedBeforeBootstrapRef.current = true;
+    triggerHaptic('selection');
+    setProgress((prev) => {
+      const updated: PersistedProgress = {
+        ...prev,
+        dailyXpGoal: goal,
+        updatedAt: new Date().toISOString(),
+      };
+      progressRef.current = updated;
+      return updated;
+    });
+    void syncPatchToServer({ dailyXpGoal: goal });
   };
 
   const handleQuizComplete = (attemptInput: {
@@ -720,7 +1194,8 @@ export default function App() {
     durationSeconds: number;
   }) => {
     localMutatedBeforeBootstrapRef.current = true;
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
     const attempt: QuizAttempt = {
       id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       mode: attemptInput.mode,
@@ -731,24 +1206,34 @@ export default function App() {
       createdAt: nowIso,
     };
 
+    const perfectBonus = attempt.score === attempt.total && attempt.total > 0 ? 10 : 0;
+    const xpEarned = attempt.score * 5 + perfectBonus;
+
     triggerHaptic(attempt.score === attempt.total ? 'success' : 'medium');
 
-    setProgress((prev) => {
-      const nextStreak = computeNextStreakDays(prev, nowIso);
-      const nextHistory = [attempt, ...prev.quizHistory].slice(0, MAX_HISTORY_ITEMS);
-      const updated: PersistedProgress = {
-        ...prev,
-        quizzesCompleted: prev.quizzesCompleted + 1,
-        streakDays: nextStreak,
+    const current = progressRef.current;
+    const nextHistory = [attempt, ...current.quizHistory].slice(0, MAX_HISTORY_ITEMS);
+    const reward = applyXpAndStreakReward(
+      {
+        ...current,
+        quizzesCompleted: current.quizzesCompleted + 1,
         quizHistory: nextHistory,
-        updatedAt: nowIso,
-      };
-      updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
-      return updated;
-    });
+      },
+      xpEarned,
+      now,
+    );
+    const updated: PersistedProgress = {
+      ...reward.nextProgress,
+      quizzesCompleted: current.quizzesCompleted + 1,
+      quizHistory: nextHistory,
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
+    announceXpAndStreakToast(reward, perfectBonus > 0 ? 'Điểm tuyệt đối!' : 'Hoàn thành Quiz');
 
-    if (progressRef.current.settings.syncEnabled) {
-      void submitQuizAttempt(attempt, progressRef.current.settings.serverBaseUrl)
+    if (updated.settings.syncEnabled) {
+      void submitQuizAttempt(attempt, updated.settings.serverBaseUrl)
         .then((saved) => {
           setProgress((curr) => mergeServerAndLocalProgress(saved, curr));
           setLastSyncError(null);
@@ -766,7 +1251,8 @@ export default function App() {
     pin: string;
   }) => {
     localMutatedBeforeBootstrapRef.current = true;
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
     const run: LabRunRecord = {
       id: `lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       projectId: runInput.projectId,
@@ -777,20 +1263,27 @@ export default function App() {
 
     triggerHaptic('medium');
 
-    setProgress((prev) => {
-      const nextRuns = [run, ...prev.labRuns].slice(0, MAX_HISTORY_ITEMS);
-      const updated: PersistedProgress = {
-        ...prev,
+    const current = progressRef.current;
+    const nextRuns = [run, ...current.labRuns].slice(0, MAX_HISTORY_ITEMS);
+    const reward = applyXpAndStreakReward(
+      {
+        ...current,
         labRuns: nextRuns,
-        streakDays: Math.max(prev.streakDays, 1),
-        updatedAt: nowIso,
-      };
-      updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
-      return updated;
-    });
+      },
+      10,
+      now,
+    );
+    const updated: PersistedProgress = {
+      ...reward.nextProgress,
+      labRuns: nextRuns,
+    };
+    updated.unlockedAchievementIds = computeUnlockedAchievements(updated);
+    progressRef.current = updated;
+    setProgress(updated);
+    announceXpAndStreakToast(reward, 'Chạy Lab ảo');
 
-    if (progressRef.current.settings.syncEnabled) {
-      void recordLabRunOnServer(run, progressRef.current.settings.serverBaseUrl)
+    if (updated.settings.syncEnabled) {
+      void recordLabRunOnServer(run, updated.settings.serverBaseUrl)
         .then((saved) => {
           setProgress((curr) => mergeServerAndLocalProgress(saved, curr));
           setLastSyncError(null);
@@ -828,8 +1321,10 @@ export default function App() {
         void syncPatchToServer({ settings: nextSettings }, nextSettings.serverBaseUrl);
       }
     } else {
-      setServerHealth(makeOfflineHealth(nextSettings));
       setLastSyncError(null);
+      void fetchHealth(nextSettings.serverBaseUrl)
+        .then((health) => setServerHealth(health))
+        .catch(() => setServerHealth(makeOfflineHealth(nextSettings)));
     }
   };
 
@@ -859,6 +1354,7 @@ export default function App() {
           onboardingCompleted: true,
         });
 
+    awardedLessonXpRef.current.clear();
     progressRef.current = nextProgress;
     setProgress(nextProgress);
 
@@ -874,7 +1370,6 @@ export default function App() {
       )
         .then(async (serverFresh) => {
           if (!resetAll) {
-            // Keep onboardingCompleted & user settings intact on server too
             await saveProgressToServer({ settings: nextProgress.settings }, prevSettings.serverBaseUrl).catch(() => {});
             setProgress((curr) => ({
               ...curr,
@@ -895,6 +1390,7 @@ export default function App() {
     [selectedLessonId],
   );
 
+  // Always attempt backend /api/ai/chat first (zero API key prompt, seamless fallback to Mèo AI)
   const handleSendChat = async (query: string) => {
     const trimmed = query.trim();
     if (!trimmed) return;
@@ -911,43 +1407,42 @@ export default function App() {
     setChatMessages(historySnapshot.slice(-MAX_CHAT_MESSAGES));
 
     const settings = progressRef.current.settings;
-    const shouldCallBackend =
-      settings.syncEnabled ||
-      isIosAppProtocol() ||
-      Boolean(settings.customGeminiKey.trim());
 
-    if (shouldCallBackend) {
-      try {
-        const res = await sendAiChat(
-          {
-            query: trimmed,
-            route,
-            lessonTitle: route === 'lesson' ? activeLesson?.title : undefined,
-            selectedPin: route === 'pinout' ? selectedPinName : undefined,
-            history: chatMessages.slice(-8).map((m) => ({ text: m.text, isUser: m.isUser })),
-            apiKey: settings.customGeminiKey.trim() || undefined,
-            model: settings.geminiModel || undefined,
-          },
-          settings.serverBaseUrl,
+    try {
+      const res = await sendAiChat(
+        {
+          query: trimmed,
+          route,
+          lessonTitle: route === 'lesson' ? activeLesson?.title : undefined,
+          selectedPin: route === 'pinout' ? selectedPinName : undefined,
+          history: chatMessages.slice(-8).map((m) => ({ text: m.text, isUser: m.isUser })),
+        },
+        settings.serverBaseUrl,
+      );
+      if (res.mode === 'gemini') {
+        setServerHealth((prev) =>
+          prev
+            ? { ...prev, aiConfigured: true, aiMode: 'gemini', aiLabel: 'Gemini AI' }
+            : prev,
         );
-        if (Array.isArray(res.messages) && res.messages.length > 0) {
-          setChatMessages(res.messages.slice(-MAX_CHAT_MESSAGES));
-        } else {
-          setChatMessages((curr) => [
-            ...curr.slice(-MAX_CHAT_MESSAGES + 1),
-            {
-              id: `a-${Date.now()}`,
-              text: res.reply,
-              isUser: false,
-              mode: res.mode,
-              createdAt: new Date().toISOString(),
-            },
-          ]);
-        }
-        return;
-      } catch {
-        // Graceful fallback to local deterministic Cat Assistant below
       }
+      if (Array.isArray(res.messages) && res.messages.length > 0) {
+        setChatMessages(res.messages.slice(-MAX_CHAT_MESSAGES));
+      } else {
+        setChatMessages((curr) => [
+          ...curr.slice(-MAX_CHAT_MESSAGES + 1),
+          {
+            id: `a-${Date.now()}`,
+            text: res.reply,
+            isUser: false,
+            mode: res.mode,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+      }
+      return;
+    } catch {
+      // Seamless fallback to built-in Mèo Kỹ Sư AI below
     }
 
     const offlineReply = getCatAssistantReply(trimmed, route);
@@ -964,34 +1459,29 @@ export default function App() {
   const handleClearChat = async () => {
     setChatMessages([]);
     const settings = progressRef.current.settings;
-    if (settings.syncEnabled || isIosAppProtocol()) {
-      try {
-        await clearAiChat(settings.serverBaseUrl);
-      } catch {
-        // Ignore offline error
-      }
+    try {
+      await clearAiChat(settings.serverBaseUrl);
+    } catch {
+      // Ignore standalone/offline error
     }
   };
 
+  // Always attempt backend /api/ai/generate-quiz first, seamless fallback to built-in quiz bank
   const handleGenerateAiQuiz = async (
     topic?: string,
     count = 3,
   ): Promise<{ questions: QuizQuestion[]; mode: 'gemini' | 'offline' }> => {
     const settings = progressRef.current.settings;
-    if (settings.syncEnabled || isIosAppProtocol() || Boolean(settings.customGeminiKey.trim())) {
-      try {
-        return await generateAiQuiz(
-          {
-            topic,
-            count,
-            apiKey: settings.customGeminiKey.trim() || undefined,
-            model: settings.geminiModel || undefined,
-          },
-          settings.serverBaseUrl,
-        );
-      } catch {
-        // Fallback below
-      }
+    try {
+      return await generateAiQuiz(
+        {
+          topic,
+          count,
+        },
+        settings.serverBaseUrl,
+      );
+    } catch {
+      // Fallback below
     }
     return {
       questions: generateLocalQuizFallback(topic, count),
@@ -999,25 +1489,22 @@ export default function App() {
     };
   };
 
+  // Always attempt backend /api/ai/explain-code first, seamless fallback to built-in Mèo AI
   const handleExplainCode = async (
     code: string,
     question?: string,
   ): Promise<{ explanation: string; mode: 'gemini' | 'offline' }> => {
     const settings = progressRef.current.settings;
-    if (settings.syncEnabled || isIosAppProtocol() || Boolean(settings.customGeminiKey.trim())) {
-      try {
-        return await explainSketchWithAi(
-          {
-            code,
-            question,
-            apiKey: settings.customGeminiKey.trim() || undefined,
-            model: settings.geminiModel || undefined,
-          },
-          settings.serverBaseUrl,
-        );
-      } catch {
-        // Fallback below
-      }
+    try {
+      return await explainSketchWithAi(
+        {
+          code,
+          question,
+        },
+        settings.serverBaseUrl,
+      );
+    } catch {
+      // Fallback below
     }
     return {
       explanation: generateLocalCodeExplanation(code, question),
@@ -1042,7 +1529,7 @@ export default function App() {
       : route === 'lab'
         ? 'Thực hành mạch'
         : route === 'quiz'
-          ? 'Trắc nghiệm nhanh'
+          ? 'Luyện tập'
           : route === 'profile'
             ? 'Hồ sơ & Cài đặt'
             : 'ESP32 Lab';
@@ -1051,12 +1538,12 @@ export default function App() {
     { id: 'roadmap', label: 'Lộ trình', icon: 'route' },
     { id: 'pinout', label: 'Chân ESP32', icon: 'memory' },
     { id: 'lab', label: 'Thực hành', icon: 'code' },
-    { id: 'quiz', label: 'Trắc nghiệm', icon: 'quiz' },
+    { id: 'quiz', label: 'Luyện tập', icon: 'sports_esports' },
   ];
 
-  const aiConfigured = Boolean(
-    serverHealth?.aiConfigured || progress.settings.customGeminiKey.trim(),
-  );
+  const aiLabel =
+    serverHealth?.aiLabel ||
+    (serverHealth?.aiMode === 'gemini' || serverHealth?.aiConfigured ? 'Gemini AI' : 'Mèo AI');
 
   const syncDotClass = syncing
     ? 'bg-light-primary dark:bg-dark-primary animate-pulse'
@@ -1068,7 +1555,7 @@ export default function App() {
     ? 'Đang đồng bộ...'
     : serverHealth?.ok && !lastSyncError
       ? `Đã kết nối (${serverHealth.dbType})`
-      : lastSyncError || 'Chế độ ngoại tuyến';
+      : lastSyncError || 'Lưu cục bộ trên thiết bị';
 
   return (
     <div className="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
@@ -1088,7 +1575,7 @@ export default function App() {
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-light-primary dark:border-dark-primary shrink-0"
             />
             <div className="flex flex-col min-w-0">
-              <span className="font-headline text-[17px] leading-[22px] sm:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
+              <span className="font-headline text-[16px] leading-[21px] sm:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
                 <span className="lg:hidden">{mobileHeaderTitle}</span>
                 <span className="hidden lg:inline">ESP32 Lab</span>
               </span>
@@ -1129,38 +1616,22 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: Contextual Pill / Streak + Profile Sync Badge + Theme Toggle */}
+          {/* Right: Compact Streak + EXP Pills & Theme Toggle (zero overflow on 390px) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {route === 'pinout' && (
-              <span className="lg:hidden font-code text-code-sm px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container tabular-nums whitespace-nowrap">
-                3.3V
-              </span>
-            )}
-            {route === 'lab' && (
-              <span className="lg:hidden font-code text-code-sm px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container tabular-nums whitespace-nowrap">
-                6 dự án
-              </span>
-            )}
-            {route === 'quiz' && (
-              <span className="lg:hidden font-code text-code-sm px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container tabular-nums whitespace-nowrap">
-                20 câu
-              </span>
-            )}
-
             <button
               type="button"
               onClick={() => handleNavigate(route === 'profile' ? previousTab : 'profile')}
-              title={syncDotTitle}
-              aria-label="Xem hồ sơ, huy hiệu và đồng bộ"
-              className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border transition-colors ${
+              title={`${syncDotTitle} · ${progress.streakDays} ngày Streak · ${progress.xp} XP`}
+              aria-label="Xem hồ sơ, EXP, chuỗi ngày và đồng bộ"
+              className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full border transition-colors ${
                 route === 'profile'
                   ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
                   : 'bg-warning-container text-on-warning-container border-warning hover:opacity-90'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full shrink-0 ${syncDotClass}`} aria-hidden="true" />
+              <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ${syncDotClass}`} aria-hidden="true" />
               <span
-                className="material-symbols-outlined text-[15px] sm:text-[16px]"
+                className="material-symbols-outlined text-[14px] sm:text-[16px]"
                 style={{ fontVariationSettings: "'FILL' 1" }}
                 aria-hidden="true"
               >
@@ -1168,13 +1639,28 @@ export default function App() {
               </span>
               <span className="font-label text-label-sm tabular-nums whitespace-nowrap">
                 {progress.streakDays}
-                <span className="hidden min-[415px]:inline"> ngày</span>
+                <span className="hidden sm:inline"> ngày</span>
               </span>
-              {progress.unlockedAchievementIds.length > 0 && (
-                <span className="hidden sm:inline font-code text-code-sm px-1.5 py-0.5 rounded-full bg-black/10 dark:bg-white/15 tabular-nums">
-                  {progress.unlockedAchievementIds.length}★
-                </span>
-              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNavigate(route === 'profile' ? previousTab : 'profile')}
+              title={`Tổng ${progress.xp} EXP`}
+              aria-label={`Tổng ${progress.xp} EXP — Mở hồ sơ`}
+              className="inline-flex items-center gap-0.5 sm:gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container border border-light-primary/30 dark:border-dark-primary/30 hover:opacity-90 transition-opacity"
+            >
+              <span
+                className="material-symbols-outlined text-[14px] sm:text-[15px] text-light-primary dark:text-dark-primary"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+                aria-hidden="true"
+              >
+                bolt
+              </span>
+              <span className="font-code text-code-sm tabular-nums whitespace-nowrap">
+                {progress.xp}
+                <span className="hidden min-[380px]:inline"> XP</span>
+              </span>
             </button>
 
             <button
@@ -1194,6 +1680,37 @@ export default function App() {
         </div>
       </header>
 
+      {/* Non-blocking Floating +XP / Streak Toast */}
+      {rewardToast && (
+        <div
+          key={rewardToast.id}
+          role="status"
+          aria-live="polite"
+          className="fixed top-[calc(4.25rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full max-w-[380px] flex justify-center"
+        >
+          <div
+            className={`px-3.5 py-2 rounded-full shadow-lg border flex flex-col items-center text-center gap-0.5 ${
+              rewardToast.tone === 'level'
+                ? 'bg-success text-on-success border-success'
+                : rewardToast.tone === 'streak'
+                  ? 'bg-warning-container text-on-warning-container border-warning'
+                  : rewardToast.tone === 'shield'
+                    ? 'bg-light-tertiary-container dark:bg-dark-tertiary-container text-light-on-tertiary-container dark:text-dark-on-tertiary-container border-light-tertiary dark:border-dark-tertiary'
+                    : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+            }`}
+          >
+            <span className="font-label text-label-sm whitespace-nowrap">
+              {rewardToast.primary}
+            </span>
+            {rewardToast.secondary && (
+              <span className="font-code text-[11px] opacity-95 whitespace-nowrap">
+                {rewardToast.secondary}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[430px] lg:max-w-6xl mx-auto px-4 lg:px-8 pt-4 lg:pt-8 pb-24 lg:pb-16">
         {route === 'roadmap' && (
@@ -1203,7 +1720,9 @@ export default function App() {
             streakDays={progress.streakDays}
             displayName={progress.settings.displayName}
             learningGoal={progress.settings.learningGoal}
+            progress={progress}
             onNavigate={handleNavigate}
+            onStartStage={handleStartStage}
           />
         )}
 
@@ -1237,8 +1756,8 @@ export default function App() {
         {route === 'lab' && (
           <PracticeLabView
             labRuns={progress.labRuns}
-            customGeminiKey={progress.settings.customGeminiKey}
-            geminiModel={progress.settings.geminiModel}
+            aiLabel={aiLabel}
+            geminiModel={serverHealth?.aiModel || progress.settings.geminiModel}
             onOpenLesson={(lessonId: string) => handleNavigate('lesson', lessonId)}
             onRecordLabRun={handleRecordLabRun}
             onExplainCode={handleExplainCode}
@@ -1247,13 +1766,18 @@ export default function App() {
         )}
 
         {route === 'quiz' && (
-          <DailyQuizView
-            quizHistory={progress.quizHistory}
-            customGeminiKey={progress.settings.customGeminiKey}
-            geminiModel={progress.settings.geminiModel}
+          <PracticeArenaView
+            progress={progress}
+            onStageComplete={handleStageComplete}
+            onSpendXpForHearts={handleSpendXpForHearts}
+            onBuyStreakFreeze={handleBuyStreakFreeze}
+            onAskCat={handleAskCat}
+            onOpenLesson={(lessonId: string) => handleNavigate('lesson', lessonId)}
             onQuizComplete={handleQuizComplete}
             onGenerateAiQuiz={handleGenerateAiQuiz}
             onGoRoadmap={() => handleNavigate('roadmap')}
+            initialStageId={initialStageId}
+            onClearInitialStage={() => setInitialStageId(null)}
           />
         )}
 
@@ -1271,6 +1795,8 @@ export default function App() {
             onBack={() => handleNavigate(previousTab)}
             onOpenLesson={(lessonId: string) => handleNavigate('lesson', lessonId)}
             onUpdateSettings={handleUpdateSettings}
+            onUpdateDailyXpGoal={handleUpdateDailyXpGoal}
+            onBuyStreakFreeze={handleBuyStreakFreeze}
             onSyncNow={handleSyncNow}
             onOpenOnboarding={() => setOnboardingOpen(true)}
             onResetProgress={handleResetProgress}
@@ -1278,13 +1804,16 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating 3D Cat AI Assistant */}
+      {/* Floating 3D Cat AI Assistant (Always Active!) */}
       <CatAssistant
         currentRoute={route}
         activeLessonTitle={route === 'lesson' ? activeLesson?.shortTitle : undefined}
         selectedPinName={route === 'pinout' ? selectedPinName : undefined}
         messages={chatMessages}
-        aiConfigured={aiConfigured}
+        aiConfigured={true}
+        aiLabel={aiLabel}
+        externalPrompt={externalChatPrompt}
+        onExternalPromptConsumed={() => setExternalChatPrompt(null)}
         onSendMessage={handleSendChat}
         onClearMessages={handleClearChat}
       />
