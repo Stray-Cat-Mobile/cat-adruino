@@ -1,0 +1,137 @@
+name: Build iOS IPA (ESP32Lab)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "Marketing version (CFBundleShortVersionString)"
+        required: false
+        default: "1.0.0"
+        type: string
+      api_base_url:
+        description: "Optional default VITE_API_BASE_URL baked into WebBundle"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  build-ios-ipa:
+    name: Build Unsigned arm64 iOS 16+ IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run lint
+
+      - name: Run API & Server Tests
+        run: npm test
+
+      - name: Build WebBundle (Vite)
+        env:
+          VITE_API_BASE_URL: ${{ inputs.api_base_url }}
+        run: npm run build
+
+      - name: Sync WebBundle & Refresh AppIcon
+        run: bash scripts/prepare-ios.sh
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate ESP32Lab.xcodeproj
+        run: |
+          cd ios
+          xcodegen generate
+
+      - name: Build Unsigned arm64 iOS 16 Archive
+        run: |
+          APP_VERSION="${{ inputs.app_version || '1.0.0' }}"
+          BUILD_NUMBER="${{ github.run_number }}"
+          mkdir -p build output
+          xcodebuild \
+            -project ios/ESP32Lab.xcodeproj \
+            -scheme ESP32Lab \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/ESP32Lab.xcarchive \
+            archive \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_BITCODE=NO
+
+      - name: Package Unsigned .ipa
+        run: |
+          APP_PATH="build/ESP32Lab.xcarchive/Products/Applications/ESP32Lab.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload
+          mkdir -p build/Payload output
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -qry "../output/ESP32Lab-iOS16-arm64.ipa" Payload)
+          ls -lh output/ESP32Lab-iOS16-arm64.ipa
+
+      - name: Verify IPA Binary, MinimumOSVersion, LaunchScreen & WebBundle
+        run: |
+          rm -rf build/verify
+          mkdir -p build/verify
+          unzip -q output/ESP32Lab-iOS16-arm64.ipa -d build/verify
+          APP_BUNDLE="build/verify/Payload/ESP32Lab.app"
+          PLIST="$APP_BUNDLE/Info.plist"
+
+          echo "==> Checking arm64 architecture"
+          lipo -info "$APP_BUNDLE/ESP32Lab"
+          lipo -info "$APP_BUNDLE/ESP32Lab" | grep -q "arm64"
+
+          echo "==> Checking MinimumOSVersion == 16.0"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$PLIST")
+          echo "MinimumOSVersion=$MIN_OS"
+          test "$MIN_OS" = "16.0"
+
+          echo "==> Checking LaunchScreen"
+          LAUNCH_SB=$(/usr/libexec/PlistBuddy -c "Print :UILaunchStoryboardName" "$PLIST")
+          echo "UILaunchStoryboardName=$LAUNCH_SB"
+          test "$LAUNCH_SB" = "LaunchScreen"
+          test -e "$APP_BUNDLE/LaunchScreen.storyboardc"
+
+          echo "==> Checking WebBundle/index.html & bundled assets"
+          test -f "$APP_BUNDLE/WebBundle/index.html"
+          test -f "$APP_BUNDLE/WebBundle/src/assets/images/engineer_cat_mascot.jpg"
+          test -f "$APP_BUNDLE/Assets.car"
+
+          echo "All iOS IPA checks passed!"
+
+      - name: Upload ESP32Lab iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32Lab-iOS16-arm64-ipa
+          path: output/ESP32Lab-iOS16-arm64.ipa
+          if-no-files-found: error
+          retention-days: 30
